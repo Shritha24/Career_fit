@@ -1264,6 +1264,7 @@ def _build_full_catalog() -> List[Dict[str, Any]]:
     return catalog
 
 FULL_CAREER_ROLES = _build_full_catalog()
+CAREER_ROLES_CATALOG = FULL_CAREER_ROLES
 
 class CareerLibraryService:
     DEFAULT_ROLES = FULL_CAREER_ROLES

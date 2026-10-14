@@ -114,6 +114,12 @@ async def analyze_resume_vs_role(
             target_role=target_role.strip()
         )
         analysis_dict = analysis_obj.model_dump()
+        analysis_dict["provenance"] = {
+            "provider": meta.get("provider", "gemini"),
+            "model": meta.get("model", "gemini-2.5-flash"),
+            "latency_ms": meta.get("latency_ms", meta.get("duration_ms", 0)),
+            "fallback_used": meta.get("fallback_used", False)
+        }
     except AIUnconfiguredError:
         raise HTTPException(status_code=503, detail="AI service is not configured. Please configure an API key (e.g. GEMINI_API_KEY) before running resume analysis.")
     except AIAuthenticationError:

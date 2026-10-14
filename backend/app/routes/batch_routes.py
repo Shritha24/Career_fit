@@ -453,6 +453,10 @@ async def get_batch_student_master(
         r.student_id: r
         for r in db.query(Report).filter(Report.batch_id == batch.id).all()
     }
+    psycho_map = {
+        p.student_id: p
+        for p in db.query(PsychometricResult).filter(PsychometricResult.batch_id == batch.id).all()
+    }
 
     student_list = []
     responses_received_count = 0
@@ -497,6 +501,7 @@ async def get_batch_student_master(
             "section": bs.section or s.section or "A",
             "has_responses": has_resp,
             "evaluated": is_eval,
+            "has_psychometrics": s.id in psycho_map,
             "percentage": eval_res.percentage if eval_res else None,
             "score": eval_res.score if eval_res else None,
             "max_score": eval_res.max_score if eval_res else None,
@@ -524,6 +529,8 @@ async def get_batch_student_master(
             "responses_received": responses_received_count,
             "responses_missing": max(0, len(batch_students) - responses_received_count),
             "evaluated_count": evaluated_count,
+            "psychometrics_count": len(psycho_map),
+            "published_reports_count": sum(1 for r in reports_map.values() if getattr(r.status, 'value', str(r.status)) == "PUBLISHED"),
             "students": student_list,
             "workflow": wf_state
         }
@@ -567,15 +574,20 @@ async def export_student_credentials(
         
         initial_pw_hint = f"Genesis@{stu_usn.upper()}#"
         
+        def safe_csv_cell(val):
+            if isinstance(val, str) and val and val[0] in ('=', '+', '-', '@', '\t', '\r'):
+                return f"'{val}"
+            return val
+
         records.append({
-            "USN": stu_usn,
-            "Student Name": stu_name,
-            "Department / Branch": stu_dept,
+            "USN": safe_csv_cell(stu_usn),
+            "Student Name": safe_csv_cell(stu_name),
+            "Department / Branch": safe_csv_cell(stu_dept),
             "Semester": stu_sem,
-            "Section": stu_sec,
-            "Email Address": stu_email,
-            "Username / Login ID": u.username,
-            "Initial / Temp Password": initial_pw_hint if u.must_change_password else "[Protected - Already Changed]",
+            "Section": safe_csv_cell(stu_sec),
+            "Email Address": safe_csv_cell(stu_email),
+            "Username / Login ID": safe_csv_cell(u.username),
+            "Initial / Temp Password": safe_csv_cell(initial_pw_hint if u.must_change_password else "[Protected - Already Changed]"),
             "Must Change Password": "YES" if u.must_change_password else "NO",
             "Account Status": "ACTIVE" if u.is_active else "INACTIVE",
             "Action Required": "Student must change password upon first login at portal."

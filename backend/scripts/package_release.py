@@ -11,10 +11,14 @@ def package_source_release():
 
     # Exclusions per requirement:
     # excluding .env, live API keys, database files, student uploads, generated reports, node_modules, dist, cache directories and compiled Python files.
-    exclude_dirs = {
+    # Root-level artifact and data output folders to exclude
+    root_exclude_dirs = {
+        "reports", "generated_reports", "uploads", "backups", "release", "scratch"
+    }
+    # General build/cache/git directories to exclude anywhere
+    general_exclude_dirs = {
         ".git", ".pytest_cache", "__pycache__", "node_modules", "dist",
-        ".gemini", ".venv", "venv", ".idea", ".vscode", "reports",
-        "generated_reports", "uploads", "backups", "release", "scratch"
+        ".gemini", ".venv", "venv", ".idea", ".vscode"
     }
     exclude_files = {
         ".env", "database.db", "database.db-shm", "database.db-wal"
@@ -25,10 +29,25 @@ def package_source_release():
 
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
         for root, dirs, files in os.walk(root_dir):
-            dirs[:] = [d for d in dirs if d not in exclude_dirs and not d.startswith(".")]
             rel_root = os.path.relpath(root, root_dir)
-            if any(part in exclude_dirs for part in rel_root.split(os.sep)):
+            rel_parts = rel_root.split(os.sep) if rel_root != "." else []
+            
+            # Skip root output folders like ./reports or ./uploads
+            if rel_parts and rel_parts[0] in root_exclude_dirs:
+                dirs[:] = []
                 continue
+
+            # Don't descend into excluded cache/build/root directories
+            dirs[:] = [
+                d for d in dirs
+                if d not in general_exclude_dirs 
+                and not d.startswith(".") 
+                and not (rel_root == "." and d in root_exclude_dirs)
+            ]
+
+            if any(part in general_exclude_dirs for part in rel_parts):
+                continue
+
             for file in files:
                 if file in exclude_files:
                     continue

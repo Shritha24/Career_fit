@@ -5,7 +5,8 @@ import {
   Layers, CheckCircle2, AlertCircle, ChevronRight,
   Upload, FileText, Sparkles, TrendingUp, Send, Download,
   Loader2, Eye, Check, RefreshCw, Lock, AlertTriangle,
-  UserPlus, Users, FileCheck, FileSpreadsheet, Trash2, X, Filter, Search, KeyRound, ChevronDown, ChevronUp, Clock, ShieldCheck
+  UserPlus, Users, FileCheck, FileSpreadsheet, Trash2, X, Filter, Search, KeyRound, ChevronDown, ChevronUp, Clock, ShieldCheck,
+  Edit, Brain, ChevronLeft, ArrowUpDown
 } from 'lucide-react';
 
 export const BatchWorkspacePage: React.FC = () => {
@@ -18,9 +19,31 @@ export const BatchWorkspacePage: React.FC = () => {
 
   // Student Master state
   const [studentMasterList, setStudentMasterList] = useState<any[]>([]);
+  const [studentMasterStats, setStudentMasterStats] = useState<any>(null);
   const [loadingStudentMaster, setLoadingStudentMaster] = useState(false);
   const [studentSearch, setStudentSearch] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('');
+  const [responseStatusFilter, setResponseStatusFilter] = useState<'all' | 'received' | 'missing'>('all');
+  const [evalStatusFilter, setEvalStatusFilter] = useState<'all' | 'evaluated' | 'pending'>('all');
+  const [reportStatusFilter, setReportStatusFilter] = useState<string>('all');
+  const [studentSortField, setStudentSortField] = useState<'usn' | 'name' | 'percentage' | 'report_status'>('usn');
+  const [studentSortOrder, setStudentSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(25);
+
+  // Student Detail & Edit Modal
+  const [selectedStudentForModal, setSelectedStudentForModal] = useState<any | null>(null);
+  const [isEditingStudent, setIsEditingStudent] = useState(false);
+  const [editStudentForm, setEditStudentForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    department: '',
+    branch: '',
+    semester: 6,
+    section: 'A'
+  });
+  const [savingStudent, setSavingStudent] = useState(false);
 
   // Modals state
   const [showAddStudentModal, setShowAddStudentModal] = useState(false);
@@ -144,6 +167,7 @@ export const BatchWorkspacePage: React.FC = () => {
       const res = await api.get(`/batches/${batchId}/student-master`);
       if (res.data.success) {
         setStudentMasterList(res.data.data.students || []);
+        setStudentMasterStats(res.data.data);
       }
     } catch (err) {
       console.error('Failed to load student master:', err);
@@ -630,15 +654,134 @@ export const BatchWorkspacePage: React.FC = () => {
   const validation = workflow?.validation || {};
 
   const filteredStudents = studentMasterList.filter(s => {
-    const matchesSearch = studentSearch === '' ||
-      s.name.toLowerCase().includes(studentSearch.toLowerCase()) ||
-      s.usn.toLowerCase().includes(studentSearch.toLowerCase()) ||
-      s.department.toLowerCase().includes(studentSearch.toLowerCase());
-    const matchesDept = departmentFilter === '' || s.department === departmentFilter;
-    return matchesSearch && matchesDept;
+    const sName = (s.name || '').toLowerCase();
+    const sUsn = (s.usn || '').toLowerCase();
+    const sDept = (s.department || s.branch || '').toLowerCase();
+    const q = studentSearch.toLowerCase();
+    const matchesSearch = studentSearch === '' || sName.includes(q) || sUsn.includes(q) || sDept.includes(q);
+
+    const matchesDept = departmentFilter === '' || (s.department === departmentFilter || s.branch === departmentFilter);
+
+    let matchesResponse = true;
+    if (responseStatusFilter === 'received') matchesResponse = Boolean(s.has_responses);
+    else if (responseStatusFilter === 'missing') matchesResponse = !s.has_responses;
+
+    let matchesEval = true;
+    if (evalStatusFilter === 'evaluated') matchesEval = Boolean(s.evaluated);
+    else if (evalStatusFilter === 'pending') matchesEval = !s.evaluated;
+
+    let matchesReport = true;
+    if (reportStatusFilter !== 'all') {
+      matchesReport = (s.report_status || 'NOT_GENERATED') === reportStatusFilter;
+    }
+
+    return matchesSearch && matchesDept && matchesResponse && matchesEval && matchesReport;
+  }).sort((a, b) => {
+    let comp = 0;
+    if (studentSortField === 'usn') {
+      comp = (a.usn || '').localeCompare(b.usn || '');
+    } else if (studentSortField === 'name') {
+      comp = (a.name || '').localeCompare(b.name || '');
+    } else if (studentSortField === 'percentage') {
+      comp = (Number(a.percentage) || 0) - (Number(b.percentage) || 0);
+    } else if (studentSortField === 'report_status') {
+      comp = (a.report_status || '').localeCompare(b.report_status || '');
+    }
+    return studentSortOrder === 'asc' ? comp : -comp;
   });
 
-  const uniqueDepartments = Array.from(new Set(studentMasterList.map(s => s.department))).filter(Boolean);
+  const totalPages = Math.max(1, Math.ceil(filteredStudents.length / pageSize));
+  const paginatedStudents = filteredStudents.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  const uniqueDepartments = Array.from(new Set(studentMasterList.map(s => s.department || s.branch))).filter(Boolean);
+
+  const exportStudentMasterCsv = () => {
+    if (studentMasterList.length === 0) return;
+    const safeCell = (val: any) => {
+      if (val === null || val === undefined) return '""';
+      const str = String(val).replace(/"/g, '""');
+      if (str.length > 0 && ['=', '+', '-', '@', '\t', '\r'].includes(str[0])) {
+        return `"'${str}"`;
+      }
+      return `"${str}"`;
+    };
+
+    const headers = [
+      'USN',
+      'Student Name',
+      'Department / Branch',
+      'Semester',
+      'Section',
+      'Email',
+      'Phone',
+      'Responses',
+      'Evaluated',
+      'Score',
+      'Max Score',
+      'Percentage',
+      'Psychometrics',
+      'Report Status'
+    ];
+
+    const rows = filteredStudents.map(s => [
+      safeCell(s.usn),
+      safeCell(s.name),
+      safeCell(s.branch || s.department),
+      safeCell(s.semester),
+      safeCell(s.section || 'A'),
+      safeCell(s.email),
+      safeCell(s.phone),
+      safeCell(s.has_responses ? 'YES' : 'NO'),
+      safeCell(s.evaluated ? 'YES' : 'NO'),
+      safeCell(s.score !== null && s.score !== undefined ? s.score : 'N/A'),
+      safeCell(s.max_score !== null && s.max_score !== undefined ? s.max_score : 'N/A'),
+      safeCell(s.percentage !== null && s.percentage !== undefined ? `${s.percentage}%` : 'N/A'),
+      safeCell(s.has_psychometrics ? 'COMPLETED' : 'PENDING'),
+      safeCell(s.report_status || 'NOT_GENERATED')
+    ].join(','));
+
+    const csvContent = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Batch_${batch?.batch_code || 'MASTER'}_Student_Roster.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleOpenStudentDetailModal = (student: any) => {
+    setSelectedStudentForModal(student);
+    setIsEditingStudent(false);
+    setEditStudentForm({
+      name: student.name || '',
+      email: student.email || '',
+      phone: student.phone || '',
+      department: student.department || '',
+      branch: student.branch || student.department || '',
+      semester: student.semester || 6,
+      section: student.section || 'A'
+    });
+  };
+
+  const handleSaveStudentEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedStudentForModal) return;
+    setSavingStudent(true);
+    try {
+      const res = await api.put(`/students/${selectedStudentForModal.id}`, editStudentForm);
+      if (res.data.success) {
+        setBannerMsg({ type: 'success', text: 'Student details updated successfully' });
+        setIsEditingStudent(false);
+        setSelectedStudentForModal({ ...selectedStudentForModal, ...editStudentForm });
+        await fetchStudentMaster();
+      }
+    } catch (err: any) {
+      setBannerMsg({ type: 'error', text: err.response?.data?.message || 'Failed to update student profile' });
+    } finally {
+      setSavingStudent(false);
+    }
+  };
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-16">
@@ -1072,125 +1215,284 @@ export const BatchWorkspacePage: React.FC = () => {
       {/* TAB 1: STUDENT MASTER */}
       {activeTab === 'student_master' && (
         <div className="space-y-6">
-          {/* Action Toolbar */}
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex flex-1 items-center gap-3">
-              <div className="relative flex-1 max-w-sm">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Search USN, Name, Department..."
-                  value={studentSearch}
-                  onChange={(e) => setStudentSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
-                />
-              </div>
-
-              {uniqueDepartments.length > 0 && (
-                <select
-                  value={departmentFilter}
-                  onChange={(e) => setDepartmentFilter(e.target.value)}
-                  className="py-2 px-3 text-sm rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
-                >
-                  <option value="">All Branches</option>
-                  {uniqueDepartments.map((d: any) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
-              )}
+          {/* Top Metric Cards */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Total Enrolled</span>
+              <div className="text-2xl font-black font-mono text-navy-950">{studentMasterList.length}</div>
+              <span className="text-[11px] text-slate-500 mt-0.5 block">Batch Roster</span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => downloadTemplateFile('student_master_template.xlsx')}
-                className="px-2.5 py-2 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors inline-flex items-center gap-1"
-                title="Download Excel Template"
-              >
-                <Download className="w-3.5 h-3.5 text-slate-600" />
-                Template (.xlsx)
-              </button>
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Responses</span>
+              <div className="text-2xl font-black font-mono text-blue-700">
+                {studentMasterStats?.responses_received ?? studentMasterList.filter(s => s.has_responses).length}
+              </div>
+              <span className="text-[11px] text-slate-500 mt-0.5 block">
+                {studentMasterList.length > 0
+                  ? `${Math.round(((studentMasterStats?.responses_received ?? studentMasterList.filter(s => s.has_responses).length) / studentMasterList.length) * 100)}% Coverage`
+                  : '0% Coverage'}
+              </span>
+            </div>
 
-              <button
-                type="button"
-                onClick={() => downloadTemplateFile('student_master_template.csv')}
-                className="px-2.5 py-2 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors inline-flex items-center gap-1"
-                title="Download CSV Template"
-              >
-                <Download className="w-3.5 h-3.5 text-slate-600" />
-                Template (.csv)
-              </button>
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Evaluated</span>
+              <div className="text-2xl font-black font-mono text-indigo-700">
+                {studentMasterStats?.evaluated_count ?? studentMasterList.filter(s => s.evaluated).length}
+              </div>
+              <span className="text-[11px] text-slate-500 mt-0.5 block">Scored Deterministically</span>
+            </div>
 
-              <button
-                type="button"
-                onClick={() => downloadTemplateFile('student_master_sample.xlsx')}
-                className="px-2.5 py-2 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors inline-flex items-center gap-1"
-                title="Download Sample Excel with Example Data"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
-                Sample (.xlsx)
-              </button>
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Psychometrics</span>
+              <div className="text-2xl font-black font-mono text-purple-700">
+                {studentMasterStats?.psychometrics_count ?? studentMasterList.filter(s => s.has_psychometrics).length}
+              </div>
+              <span className="text-[11px] text-slate-500 mt-0.5 block">13 Trait Matrices</span>
+            </div>
 
-              <button
-                type="button"
-                onClick={exportStudentCredentials}
-                disabled={filteredStudents.length === 0}
-                className="px-3 py-2 text-xs font-bold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 rounded-lg transition-colors inline-flex items-center gap-1.5 disabled:opacity-40"
-                title="Export Student Logins & Initial Passwords CSV"
-              >
-                <KeyRound className="w-3.5 h-3.5 text-emerald-700" />
-                Export Credentials (.csv)
-              </button>
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs col-span-2 sm:col-span-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Reports Published</span>
+              <div className="text-2xl font-black font-mono text-emerald-700">
+                {studentMasterStats?.published_reports_count ?? studentMasterList.filter(s => s.report_status === 'PUBLISHED').length}
+              </div>
+              <span className="text-[11px] text-slate-500 mt-0.5 block">Certified 6-Page PDFs</span>
+            </div>
+          </div>
 
-              <button
-                onClick={() => setShowImportModal(true)}
-                className="px-3.5 py-2 text-xs font-bold text-navy-950 bg-amber-400 hover:bg-amber-500 rounded-lg shadow-sm transition-colors inline-flex items-center gap-1.5"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                Import Student Master
-              </button>
+          {/* Action Toolbar & Filters */}
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              {/* Search & Main Filter */}
+              <div className="flex flex-1 flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[200px] max-w-sm">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Search USN, Name, Department..."
+                    value={studentSearch}
+                    onChange={(e) => {
+                      setStudentSearch(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                  />
+                  {studentSearch && (
+                    <button
+                      onClick={() => setStudentSearch('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
 
-              <button
-                onClick={() => setShowAddStudentModal(true)}
-                className="px-3.5 py-2 text-xs font-bold text-white bg-navy-950 hover:bg-navy-900 rounded-lg shadow-sm transition-colors inline-flex items-center gap-1.5"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                Add Student
-              </button>
+                {uniqueDepartments.length > 0 && (
+                  <select
+                    value={departmentFilter}
+                    onChange={(e) => {
+                      setDepartmentFilter(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className="py-2 px-3 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                  >
+                    <option value="">All Branches</option>
+                    {uniqueDepartments.map((d: any) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                )}
+
+                {/* Response Status Filter */}
+                <select
+                  value={responseStatusFilter}
+                  onChange={(e: any) => {
+                    setResponseStatusFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="py-2 px-3 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                >
+                  <option value="all">All Responses</option>
+                  <option value="received">Responses Received</option>
+                  <option value="missing">Responses Missing</option>
+                </select>
+
+                {/* Eval Status Filter */}
+                <select
+                  value={evalStatusFilter}
+                  onChange={(e: any) => {
+                    setEvalStatusFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="py-2 px-3 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                >
+                  <option value="all">All Evaluation</option>
+                  <option value="evaluated">Evaluated</option>
+                  <option value="pending">Pending Eval</option>
+                </select>
+
+                {/* Report Status Filter */}
+                <select
+                  value={reportStatusFilter}
+                  onChange={(e) => {
+                    setReportStatusFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="py-2 px-3 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                >
+                  <option value="all">All Report States</option>
+                  <option value="PUBLISHED">PUBLISHED</option>
+                  <option value="APPROVED">APPROVED</option>
+                  <option value="UNDER_REVIEW">UNDER_REVIEW</option>
+                  <option value="NOT_GENERATED">NOT_GENERATED</option>
+                </select>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => downloadTemplateFile('student_master_template.xlsx')}
+                  className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors inline-flex items-center gap-1"
+                  title="Download Excel Template"
+                >
+                  <Download className="w-3.5 h-3.5 text-slate-600" />
+                  Template
+                </button>
+
+                <button
+                  type="button"
+                  onClick={exportStudentMasterCsv}
+                  disabled={filteredStudents.length === 0}
+                  className="px-2.5 py-1.5 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors inline-flex items-center gap-1 disabled:opacity-40"
+                  title="Export Filtered Student Master Roster CSV"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
+                  Export Roster (.csv)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={exportStudentCredentials}
+                  disabled={filteredStudents.length === 0}
+                  className="px-2.5 py-1.5 text-xs font-bold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 rounded-lg transition-colors inline-flex items-center gap-1 disabled:opacity-40"
+                  title="Export Student Logins & Initial Passwords CSV"
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-emerald-700" />
+                  Export Credentials (.csv)
+                </button>
+
+                <button
+                  onClick={() => setShowImportModal(true)}
+                  className="px-3 py-1.5 text-xs font-bold text-navy-950 bg-amber-400 hover:bg-amber-500 rounded-lg shadow-2xs transition-colors inline-flex items-center gap-1.5"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Import
+                </button>
+
+                <button
+                  onClick={() => setShowAddStudentModal(true)}
+                  className="px-3 py-1.5 text-xs font-bold text-white bg-navy-950 hover:bg-navy-900 rounded-lg shadow-2xs transition-colors inline-flex items-center gap-1.5"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  Add Student
+                </button>
+              </div>
+            </div>
+
+            {/* Sort & Pagination Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs text-slate-500">
+              <div className="flex items-center gap-3">
+                <span className="font-medium">
+                  Showing <b>{filteredStudents.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}</b>–<b>{Math.min(currentPage * pageSize, filteredStudents.length)}</b> of <b>{filteredStudents.length}</b> students
+                </span>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-400">Sort:</span>
+                  <select
+                    value={studentSortField}
+                    onChange={(e: any) => setStudentSortField(e.target.value)}
+                    className="py-1 px-2 text-xs rounded border border-slate-200 bg-white"
+                  >
+                    <option value="usn">USN</option>
+                    <option value="name">Student Name</option>
+                    <option value="percentage">Score %</option>
+                    <option value="report_status">Report Status</option>
+                  </select>
+                  <button
+                    onClick={() => setStudentSortOrder(studentSortOrder === 'asc' ? 'desc' : 'asc')}
+                    className="p-1 text-slate-500 hover:text-slate-800 border border-slate-200 rounded bg-white"
+                    title={`Sort ${studentSortOrder === 'asc' ? 'Descending' : 'Ascending'}`}
+                  >
+                    <ArrowUpDown className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-slate-400">Rows per page:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setCurrentPage(1);
+                  }}
+                  className="py-1 px-2 text-xs rounded border border-slate-200 bg-white"
+                >
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </select>
+
+                <div className="flex items-center gap-1 pl-2">
+                  <button
+                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                    disabled={currentPage <= 1}
+                    className="p-1 rounded border border-slate-200 bg-white disabled:opacity-30 hover:bg-slate-50"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="px-2 py-0.5 text-xs font-semibold">
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  <button
+                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                    disabled={currentPage >= totalPages}
+                    className="p-1 rounded border border-slate-200 bg-white disabled:opacity-30 hover:bg-slate-50"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
           {/* Student Master Table */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-navy-950">
-                  Students in this Assessment Batch ({filteredStudents.length})
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Participants registered for {batch?.batch_code}
-                </p>
-              </div>
-            </div>
-
             {loadingStudentMaster ? (
               <div className="p-12 text-center text-slate-500">
                 <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2 text-amber-500" />
                 Loading Student Master...
               </div>
-            ) : filteredStudents.length === 0 ? (
+            ) : paginatedStudents.length === 0 ? (
               <div className="p-12 text-center text-slate-500 space-y-3">
                 <Users className="w-12 h-12 text-slate-300 mx-auto" />
-                <h4 className="font-bold text-slate-800">No students have been added to this assessment batch</h4>
+                <h4 className="font-bold text-slate-800">No students match your current criteria</h4>
                 <p className="text-sm text-slate-500 max-w-md mx-auto">
-                  Import an Excel or CSV file containing your student roster, or add students individually to build the batch Student Master.
+                  Try adjusting your search filters, or import a student roster to build this assessment batch.
                 </p>
                 <div className="pt-2 flex items-center justify-center gap-3">
                   <button
-                    onClick={() => setShowImportModal(true)}
-                    className="px-4 py-2 text-sm font-bold text-navy-950 bg-amber-400 hover:bg-amber-500 rounded-lg"
+                    onClick={() => {
+                      setStudentSearch('');
+                      setDepartmentFilter('');
+                      setResponseStatusFilter('all');
+                      setEvalStatusFilter('all');
+                      setReportStatusFilter('all');
+                    }}
+                    className="px-3.5 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
                   >
-                    Import Student Master (.csv / .xlsx)
+                    Reset Filters
                   </button>
                 </div>
               </div>
@@ -1205,12 +1507,13 @@ export const BatchWorkspacePage: React.FC = () => {
                       <th className="px-4 py-3">Sem / Sec</th>
                       <th className="px-4 py-3">Responses</th>
                       <th className="px-4 py-3">Evaluation</th>
+                      <th className="px-4 py-3">Psychometrics</th>
                       <th className="px-4 py-3">Report Status</th>
                       <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredStudents.map((s: any) => (
+                    {paginatedStudents.map((s: any) => (
                       <tr key={s.id} className="hover:bg-slate-50/75 transition-colors">
                         <td className="px-4 py-3 font-mono font-bold text-navy-900 text-xs">
                           {s.usn}
@@ -1247,6 +1550,16 @@ export const BatchWorkspacePage: React.FC = () => {
                           )}
                         </td>
                         <td className="px-4 py-3">
+                          {s.has_psychometrics ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                              <Brain className="w-3 h-3 text-purple-600" />
+                              Scored
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 text-xs">Pending</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
                           <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                             s.report_status === 'PUBLISHED'
                               ? 'bg-emerald-100 text-emerald-800'
@@ -1260,13 +1573,22 @@ export const BatchWorkspacePage: React.FC = () => {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <button
-                            onClick={() => handleRemoveStudentFromBatch(s.id, s.name)}
-                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
-                            title="Remove from batch"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              onClick={() => handleOpenStudentDetailModal(s)}
+                              className="p-1.5 text-slate-500 hover:text-navy-950 hover:bg-slate-100 rounded transition-colors"
+                              title="View / Edit Student Profile"
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleRemoveStudentFromBatch(s.id, s.name)}
+                              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                              title="Remove from batch"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -2859,6 +3181,252 @@ export const BatchWorkspacePage: React.FC = () => {
                 Close Preview
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: STUDENT DETAIL & PROFILE EDIT */}
+      {selectedStudentForModal && (
+        <div className="fixed inset-0 bg-navy-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 animate-in fade-in zoom-in duration-150">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-slate-200 bg-navy-950 text-white flex items-center justify-between rounded-t-2xl">
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-bold block">
+                  Student Record • {selectedStudentForModal.usn}
+                </span>
+                <h3 className="font-bold text-lg text-white">
+                  {selectedStudentForModal.name}
+                </h3>
+              </div>
+              <button
+                onClick={() => {
+                  setSelectedStudentForModal(null);
+                  setIsEditingStudent(false);
+                }}
+                className="text-slate-400 hover:text-white p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-6 overflow-y-auto space-y-5 text-xs text-slate-700 flex-1">
+              {!isEditingStudent ? (
+                <>
+                  {/* Status Banner */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                    <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Responses</span>
+                      <span className={`font-bold ${selectedStudentForModal.has_responses ? 'text-emerald-700' : 'text-amber-700'}`}>
+                        {selectedStudentForModal.has_responses ? 'Received' : 'Missing'}
+                      </span>
+                    </div>
+
+                    <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Evaluation</span>
+                      <span className="font-bold text-indigo-700">
+                        {selectedStudentForModal.evaluated ? `${selectedStudentForModal.percentage}%` : 'Pending'}
+                      </span>
+                    </div>
+
+                    <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Psychometrics</span>
+                      <span className={`font-bold ${selectedStudentForModal.has_psychometrics ? 'text-purple-700' : 'text-slate-400'}`}>
+                        {selectedStudentForModal.has_psychometrics ? 'Scored' : 'Pending'}
+                      </span>
+                    </div>
+
+                    <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Report</span>
+                      <span className="font-bold text-slate-800">
+                        {selectedStudentForModal.report_status || 'NONE'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Profile Details */}
+                  <div className="space-y-3 pt-2">
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                      <span className="font-bold text-slate-900 uppercase text-[11px] tracking-wider">
+                        Roster Metadata
+                      </span>
+                      <button
+                        onClick={() => setIsEditingStudent(true)}
+                        className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg font-bold text-[11px] inline-flex items-center gap-1"
+                      >
+                        <Edit className="w-3 h-3" />
+                        Edit Profile
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase">University Serial No (USN)</span>
+                        <span className="font-mono font-bold text-slate-900">{selectedStudentForModal.usn}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase">Full Legal Name</span>
+                        <span className="font-semibold text-slate-900">{selectedStudentForModal.name}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase">Branch / Department</span>
+                        <span className="text-slate-800">{selectedStudentForModal.branch || selectedStudentForModal.department || 'N/A'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase">Semester & Section</span>
+                        <span className="text-slate-800">Semester {selectedStudentForModal.semester} • Section {selectedStudentForModal.section || 'A'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase">Email Address</span>
+                        <span className="text-slate-800">{selectedStudentForModal.email || 'N/A'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase">Phone Number</span>
+                        <span className="text-slate-800">{selectedStudentForModal.phone || 'N/A'}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Portal Login Credentials */}
+                  <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5 text-[11px]">
+                    <span className="font-bold text-navy-950 uppercase block">Portal Authentication Identity</span>
+                    <div className="grid grid-cols-2 gap-2 text-slate-600">
+                      <div>
+                        <span className="text-slate-400 block">Username:</span>
+                        <span className="font-mono font-semibold text-slate-800">{selectedStudentForModal.username || selectedStudentForModal.usn.toLowerCase()}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Temp Password Hint:</span>
+                        <span className="font-mono text-slate-800">Genesis@{selectedStudentForModal.usn.toUpperCase()}#</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Must Change Password:</span>
+                        <span className="font-semibold text-slate-800">{selectedStudentForModal.must_change_password ? 'YES' : 'NO'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Last Active Session:</span>
+                        <span className="text-slate-800">{selectedStudentForModal.last_login_at || 'Never'}</span>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                /* EDIT FORM */
+                <form onSubmit={handleSaveStudentEdit} className="space-y-4">
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-slate-700 font-bold mb-1">Student Full Name *</label>
+                      <input
+                        type="text"
+                        required
+                        value={editStudentForm.name}
+                        onChange={(e) => setEditStudentForm({ ...editStudentForm, name: e.target.value })}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-slate-700 font-bold mb-1">Email Address</label>
+                        <input
+                          type="email"
+                          value={editStudentForm.email}
+                          onChange={(e) => setEditStudentForm({ ...editStudentForm, email: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-700 font-bold mb-1">Phone Number</label>
+                        <input
+                          type="text"
+                          value={editStudentForm.phone}
+                          onChange={(e) => setEditStudentForm({ ...editStudentForm, phone: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-slate-700 font-bold mb-1">Department / Branch</label>
+                      <input
+                        type="text"
+                        value={editStudentForm.branch}
+                        onChange={(e) => setEditStudentForm({ ...editStudentForm, branch: e.target.value, department: e.target.value })}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-slate-700 font-bold mb-1">Semester</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={8}
+                          value={editStudentForm.semester}
+                          onChange={(e) => setEditStudentForm({ ...editStudentForm, semester: Number(e.target.value) })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-700 font-bold mb-1">Section</label>
+                        <input
+                          type="text"
+                          value={editStudentForm.section}
+                          onChange={(e) => setEditStudentForm({ ...editStudentForm, section: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingStudent(false)}
+                      className="px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingStudent}
+                      className="px-4 py-1.5 text-xs font-bold text-navy-950 bg-amber-400 hover:bg-amber-500 rounded-lg shadow-sm flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      {savingStudent ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                      Save Changes
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+
+            {/* Footer */}
+            {!isEditingStudent && (
+              <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-between items-center rounded-b-2xl">
+                {selectedStudentForModal.report_id && (
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadReportPdf(selectedStudentForModal.report_id, selectedStudentForModal.usn)}
+                    className="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold hover:bg-slate-800 transition-colors inline-flex items-center gap-1"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download Career Report
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedStudentForModal(null);
+                    setIsEditingStudent(false);
+                  }}
+                  className="px-4 py-1.5 bg-slate-200 text-slate-700 rounded-lg text-xs font-bold hover:bg-slate-300 transition-colors ml-auto"
+                >
+                  Close
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

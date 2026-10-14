@@ -329,6 +329,21 @@ export const StudentResumeAnalysisPage: React.FC = () => {
                   </div>
                 </div>
               )}
+              {/* AI Provenance & Verification */}
+              {analysisResult.provenance && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-3 border-t border-slate-100">
+                  <div className="flex items-center space-x-2">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Engine: <b className="text-slate-700 capitalize">{analysisResult.provenance.provider}</b> ({analysisResult.provenance.model})</span>
+                    {analysisResult.provenance.fallback_used && (
+                      <span className="text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">Secondary Fallback Triggered</span>
+                    )}
+                  </div>
+                  {analysisResult.provenance.latency_ms > 0 && (
+                    <span className="text-slate-400 font-mono">Response Time: {analysisResult.provenance.latency_ms}ms</span>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <div className="p-12 rounded-2xl bg-white border border-slate-200 shadow-sm text-center space-y-3">

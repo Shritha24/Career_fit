@@ -45,7 +45,8 @@ OUTPUT FORMAT (Valid JSON only):
     "overall_readiness_level": "Industry Ready | Fast-Track Development | Core Foundational | Emerging",
     "profile_headline": "Professional headline summarizing the student's primary talent profile.",
     "key_takeaways": ["Takeaway 1", "Takeaway 2", "Takeaway 3"],
-    "dean_note": "A paragraph of motivational yet realistic developmental guidance."
+    "genesis_diagnostic_note": "A paragraph of motivational yet realistic developmental guidance.",
+    "dean_note": "A paragraph of motivational yet realistic developmental guidance (legacy alias)."
   },
   "page_2_academic_diagnostics": {
     "technical_analysis": "Analytical assessment of technical core strengths and gaps.",

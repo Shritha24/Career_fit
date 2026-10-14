@@ -3,7 +3,7 @@ import api, { downloadAuthenticatedFile } from '../../services/api';
 import {
   Brain, FileSpreadsheet, Upload, CheckCircle2, AlertTriangle, XCircle,
   Download, ArrowRight, RefreshCw, Shield, AlertCircle, Building2,
-  Users, ChevronDown, Check, Info, FileText, ArrowUpDown
+  Users, ChevronDown, Check, Info, FileText, ArrowUpDown, Copy
 } from 'lucide-react';
 
 interface College {
@@ -79,6 +79,26 @@ export const PsychometricPage: React.FC = () => {
   
   // Raw conversion accordion
   const [showRawHelper, setShowRawHelper] = useState<boolean>(false);
+  const [promptCopied, setPromptCopied] = useState<boolean>(false);
+
+  const transformationPromptText = `You are a psychometric assessment conversion specialist for the Genesis Career Intelligence Platform.
+Transform the provided raw Google Form student questionnaire responses into the canonical 13 psychometric trait matrix.
+
+Required Output Columns (CSV Format):
+USN,Student Name,Communication,Leadership,Teamwork,Problem Solving,Analytical Thinking,Decision Making,Adaptability,Creativity,Time Management,Learning Orientation,Risk Orientation,Work Style,Workplace Behaviour
+
+Scoring Conversion Rules:
+1. Normalize all trait scores strictly to the 0–100 scale based on questionnaire items.
+2. If Likert scale (1-5) was used: 1=20, 2=40, 3=60, 4=80, 5=100.
+3. If situational multiple choice questions (A, B, C, D) were used without pre-computed numbers, evaluate each response against standard organizational competency benchmarks.
+4. Ground every student row strictly in their actual recorded responses. Do NOT fabricate USNs, names, or scores.
+5. Return strictly valid CSV formatted text ready to save as .csv and upload to Genesis.`;
+
+  const handleCopyPrompt = () => {
+    navigator.clipboard.writeText(transformationPromptText);
+    setPromptCopied(true);
+    setTimeout(() => setPromptCopied(false), 3000);
+  };
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -758,21 +778,83 @@ export const PsychometricPage: React.FC = () => {
         </button>
 
         {showRawHelper && (
-          <div className="mt-4 pt-4 border-t border-slate-100 text-xs text-slate-600 space-y-3 leading-relaxed">
-            <p>
-              If your institution collects responses using raw Google Forms or an external LMS:
+          <div className="mt-4 pt-4 border-t border-slate-100 text-xs text-slate-600 space-y-4 leading-relaxed">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300">
+                Rubric Required for Raw Question Options
+              </span>
+              <span className="text-[11px] text-slate-500">
+                Deterministic calculation constraint
+              </span>
+            </div>
+
+            <p className="font-semibold text-slate-800">
+              Step-by-Step Google Forms / Sheets Psychometric Import Workflow:
             </p>
-            <ul className="list-disc pl-5 space-y-1">
-              <li>
-                <b>Option A (Recommended):</b> If your export already contains numeric columns for traits (0–100), upload it directly into the wizard above. Our column mapper will detect and match headings automatically.
-              </li>
-              <li>
-                <b>Option B (Raw Question Options A, B, C, D):</b> Upload the raw response sheet in the <b>Batch Workspace &rarr; Assessment Pipeline</b> section. The batch evaluator will calculate the 13 traits using the official situational rubric.
-              </li>
-              <li>
-                <b>Notice:</b> AI will not invent scores or student identities. If an uploaded sheet lacks both trait scores and question responses, request a properly scored template before importing.
-              </li>
-            </ul>
+
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <span className="font-bold text-navy-950 block text-[11px] uppercase">Step 1: Export from Sheets</span>
+                <p className="text-slate-600">Open your Google Form &rarr; Responses &rarr; View in Sheets. Download as <b>Comma Separated Values (.csv)</b>.</p>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <span className="font-bold text-navy-950 block text-[11px] uppercase">Step 2: Identity Headers</span>
+                <p className="text-slate-600">Ensure columns for <b>USN</b> and <b>Student Name</b> match the registered roster in your Assessment Batch.</p>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <span className="font-bold text-navy-950 block text-[11px] uppercase">Step 3: Trait Normalization</span>
+                <p className="text-slate-600">Use the transformation prompt below with Gemini or OpenAI to calculate the 13 canonical scores (0–100).</p>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <span className="font-bold text-navy-950 block text-[11px] uppercase">Step 4: Wizard Upload</span>
+                <p className="text-slate-600">Upload the normalized file into Step 2 above. Genesis auto-maps columns, validates identities, and stores trait matrices.</p>
+              </div>
+            </div>
+
+            {/* Copyable Transformation Prompt Card */}
+            <div className="p-4 rounded-xl bg-slate-900 text-slate-100 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Brain className="w-4 h-4 text-amber-400" />
+                  <span className="font-bold text-xs text-white">Google Forms &rarr; Psychometric Matrix AI Transformation Prompt</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyPrompt}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                    promptCopied
+                      ? 'bg-emerald-500 text-white shadow-xs'
+                      : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                  }`}
+                >
+                  {promptCopied ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      Copied!
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      Copy Transformation Prompt
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <pre className="text-[11px] font-mono text-slate-300 bg-slate-950 p-3 rounded-lg overflow-x-auto whitespace-pre-wrap leading-relaxed border border-slate-800">
+                {transformationPromptText}
+              </pre>
+
+              <div className="flex items-start gap-2 text-[11px] text-slate-400">
+                <Info className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                <span>
+                  <b>Truth in Advertising:</b> Genesis enforces strict deterministic scoring. If question options (A, B, C, D) are uploaded raw, the platform checks for an answer key rubric and refuses to invent scores.
+                </span>
+              </div>
+            </div>
           </div>
         )}
       </div>
