@@ -1,0 +1,97 @@
+{
+  "executive_summary": "Candidate demonstrates high programming aptitude and structured algorithmic decomposition with an overall academic competency index of 76.0%. Evaluator indicators highlight natural strength in collaborative problem solving and active learning orientation.",
+  "academic_standing": "High Performer",
+  "key_strengths": [
+    "Consistent technical execution in Data Structures & OOP",
+    "High verbal and technical communication clarity (80.0%)",
+    "High psychometric learning orientation (92.0%) and teamwork disposition (88.0%)"
+  ],
+  "development_areas": [
+    "Relational database query optimization and indexing",
+    "Speed drills for quantitative arithmetic under timed assessment constraints"
+  ],
+  "skill_gaps": {
+    "technical_gaps": [
+      {
+        "skill": "Database Management & SQL",
+        "current_proficiency": "58.0%",
+        "target_proficiency": "80%+",
+        "priority": "High"
+      }
+    ],
+    "aptitude_gaps": [
+      {
+        "skill": "Quantitative Arithmetic",
+        "priority": "Medium"
+      }
+    ],
+    "verbal_gaps": [],
+    "recommended_skills": [
+      "PostgreSQL Index Tuning & EXPLAIN Analysis",
+      "FastAPI Asynchronous Web Services",
+      "Docker Containerization & CI/CD Pipelines"
+    ]
+  },
+  "primary_career_domains": [
+    {
+      "domain_name": "Software Engineering & Systems",
+      "alignment_score": 86.5,
+      "rationale": "High algorithmic accuracy, modular coding discipline, and strong analytical reasoning fit backend and full-stack engineering."
+    },
+    {
+      "domain_name": "Data Analytics & Enterprise BI",
+      "alignment_score": 78.0,
+      "rationale": "Logical deduction agility and structured deduction support data pipeline development."
+    }
+  ],
+  "recommended_target_roles": [
+    {
+      "role_id": "SWE_001",
+      "title": "Software Development Engineer (SDE-1)",
+      "domain": "Software Engineering",
+      "match_score": 88.0,
+      "evidence": "82% in Data Structures, 85% in OOP, 86% in Analytical Thinking",
+      "strengths": ["Algorithmic problem decomposition", "Clean modular coding"],
+      "gaps": ["Database optimization"],
+      "reason": "Direct technical aptitude alignment with entry-level software development engineering prerequisites."
+    },
+    {
+      "role_id": "SWE_002",
+      "title": "Backend Developer (Python / FastAPI)",
+      "domain": "Software Engineering",
+      "match_score": 84.5,
+      "evidence": "Strong programming foundation with high learning orientation",
+      "strengths": ["API design", "Object-oriented structure"],
+      "gaps": ["SQL query tuning"],
+      "reason": "Solid fit for API backend development with targeted database index practice."
+    }
+  ],
+  "five_year_trajectory": {
+    "year_1_2": "Associate Software Engineer / SDE-1: Core backend implementation, automated unit and integration tests, CI/CD pipeline usage.",
+    "year_3_4": "Software Engineer II: Subsystem architecture ownership, mentoring junior engineers, scaling microservices.",
+    "year_5_plus": "Senior / Lead Engineer: System architecture governance, cross-team technical strategy, enterprise reliability engineering."
+  },
+  "action_roadmap": {
+    "short_term_30_days": [
+      "Complete 20 practice drills on relational query plans and B-tree indexing in PostgreSQL.",
+      "Solve 15 medium-difficulty tree and dynamic programming problems weekly."
+    ],
+    "mid_term_90_days": [
+      "Build and deploy a containerized RESTful API microservice with JWT authentication and Docker.",
+      "Achieve AWS Certified Cloud Practitioner or Oracle Database SQL Associate certification."
+    ],
+    "long_term_180_days": [
+      "Deliver a full-stack capstone project featuring automated CI/CD and production monitoring.",
+      "Participate in campus placement technical mock interview drives."
+    ],
+    "recommended_certifications": [
+      "AWS Certified Solutions Architect - Associate",
+      "PostgreSQL / Oracle Database SQL Certified Associate",
+      "Meta Back-End Developer Professional Certificate"
+    ],
+    "recommended_capstone_projects": [
+      "High-Throughput E-Commerce Inventory & Order Processing Microservice",
+      "Real-Time Student Analytics Dashboard with FastAPI and PostgreSQL"
+    ]
+  }
+}

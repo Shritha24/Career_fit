@@ -1,0 +1,105 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AIAnalysisOutputSchema",
+  "description": "Structured AI Output Schema for Student Career Intelligence Platform",
+  "type": "object",
+  "required": [
+    "executive_summary",
+    "academic_standing",
+    "key_strengths",
+    "development_areas",
+    "skill_gaps",
+    "primary_career_domains",
+    "recommended_target_roles",
+    "five_year_trajectory",
+    "action_roadmap"
+  ],
+  "properties": {
+    "executive_summary": {
+      "type": "string",
+      "description": "High-level synthesis of academic capability, cognitive temperament, and talent readiness."
+    },
+    "academic_standing": {
+      "type": "string",
+      "enum": ["High Performer", "Solid Foundation", "Needs Focused Support", "Developing"]
+    },
+    "key_strengths": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "development_areas": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "skill_gaps": {
+      "type": "object",
+      "properties": {
+        "technical_gaps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["skill", "current_proficiency", "target_proficiency", "priority"],
+            "properties": {
+              "skill": {"type": "string"},
+              "current_proficiency": {"type": "string"},
+              "target_proficiency": {"type": "string"},
+              "priority": {"type": "string", "enum": ["High", "Medium", "Low"]}
+            }
+          }
+        },
+        "aptitude_gaps": {"type": "array", "items": {"type": "object"}},
+        "verbal_gaps": {"type": "array", "items": {"type": "object"}},
+        "recommended_skills": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "primary_career_domains": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["domain_name", "alignment_score", "rationale"],
+        "properties": {
+          "domain_name": {"type": "string"},
+          "alignment_score": {"type": "number"},
+          "rationale": {"type": "string"}
+        }
+      }
+    },
+    "recommended_target_roles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["role_id", "title", "domain", "match_score", "evidence", "strengths", "gaps", "reason"],
+        "properties": {
+          "role_id": {"type": "string"},
+          "title": {"type": "string"},
+          "domain": {"type": "string"},
+          "match_score": {"type": "number"},
+          "evidence": {"type": "string"},
+          "strengths": {"type": "array", "items": {"type": "string"}},
+          "gaps": {"type": "array", "items": {"type": "string"}},
+          "reason": {"type": "string"}
+        }
+      }
+    },
+    "five_year_trajectory": {
+      "type": "object",
+      "required": ["year_1_2", "year_3_4", "year_5_plus"],
+      "properties": {
+        "year_1_2": {"type": "string"},
+        "year_3_4": {"type": "string"},
+        "year_5_plus": {"type": "string"}
+      }
+    },
+    "action_roadmap": {
+      "type": "object",
+      "required": ["short_term_30_days", "mid_term_90_days", "long_term_180_days", "recommended_certifications", "recommended_capstone_projects"],
+      "properties": {
+        "short_term_30_days": {"type": "array", "items": {"type": "string"}},
+        "mid_term_90_days": {"type": "array", "items": {"type": "string"}},
+        "long_term_180_days": {"type": "array", "items": {"type": "string"}},
+        "recommended_certifications": {"type": "array", "items": {"type": "string"}},
+        "recommended_capstone_projects": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}

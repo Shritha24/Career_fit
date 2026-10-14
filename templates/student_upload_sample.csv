@@ -1,0 +1,6 @@
+USN,Name,Email,Phone,Branch,Department,Gender,Semester,Section,CGPA,College Code
+1RV21CS001,Aarav Sharma,aarav.sharma@example.edu,9876543210,Computer Science & Engineering,Computer Science,Male,6,A,8.75,RVCE
+1RV21CS002,Ananya Rao,ananya.rao@example.edu,9876543211,Computer Science & Engineering,Computer Science,Female,6,A,9.12,RVCE
+1RV21IS001,Rohan Patel,rohan.patel@example.edu,9876543212,Information Science,Information Science,Male,6,B,7.85,RVCE
+1RV21EC001,Pooja Hegde,pooja.hegde@example.edu,9876543213,Electronics & Communication,ECE,Female,6,A,8.45,RVCE
+1RV21ME001,Vikram Singh,vikram.singh@example.edu,9876543214,Mechanical Engineering,Mechanical,Male,6,C,7.4,RVCE

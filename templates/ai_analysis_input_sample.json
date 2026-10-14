@@ -1,0 +1,81 @@
+{
+  "schema_version": "1.0",
+  "student": {
+    "student_id": "STU_COL001_001",
+    "name": "SAMPLE STUDENT (NOT PRODUCTION DATA)",
+    "usn": "1AB23CS001",
+    "college_name": "Sample Institute of Technology",
+    "department": "Computer Science and Engineering",
+    "semester": 6
+  },
+  "assessment": {
+    "technical": {
+      "score": 38.0,
+      "max_score": 50.0,
+      "percentage": 76.0,
+      "topics": [
+        {"topic": "Data Structures & Algorithms", "accuracy": 82.0, "section": "Technical"},
+        {"topic": "Database Management & SQL", "accuracy": 58.0, "section": "Technical"},
+        {"topic": "Object-Oriented Programming", "accuracy": 85.0, "section": "Technical"}
+      ]
+    },
+    "aptitude": {
+      "score": 18.0,
+      "max_score": 25.0,
+      "percentage": 72.0,
+      "topics": [
+        {"topic": "Logical Deduction", "accuracy": 80.0, "section": "Aptitude"},
+        {"topic": "Quantitative Arithmetic", "accuracy": 64.0, "section": "Aptitude"}
+      ]
+    },
+    "verbal": {
+      "score": 20.0,
+      "max_score": 25.0,
+      "percentage": 80.0,
+      "topics": [
+        {"topic": "Reading Comprehension", "accuracy": 84.0, "section": "Verbal"},
+        {"topic": "Grammar & Sentence Correction", "accuracy": 76.0, "section": "Verbal"}
+      ]
+    }
+  },
+  "psychometric": {
+    "status": "ASSESSED",
+    "traits": {
+      "Communication": 78.0,
+      "Leadership": 68.0,
+      "Teamwork": 88.0,
+      "Problem Solving": 82.0,
+      "Analytical Thinking": 86.0,
+      "Decision Making": 70.0,
+      "Adaptability": 84.0,
+      "Creativity": 74.0,
+      "Time Management": 64.0,
+      "Learning Orientation": 92.0,
+      "Risk Orientation": 58.0,
+      "Work Style": 80.0,
+      "Workplace Behaviour": 84.0
+    }
+  },
+  "skill_evidence": {
+    "strengths": [
+      "Strong algorithmic logic and modular problem breakdown",
+      "High learning orientation and collaboration disposition"
+    ],
+    "gaps": [
+      "Relational query optimization and execution plan analysis",
+      "Quantitative speed drill accuracy under timed constraints"
+    ]
+  },
+  "career_library": {
+    "candidate_roles": [
+      {"role_code": "SWE_001", "title": "Software Development Engineer (SDE-1)", "domain": "Software Engineering"},
+      {"role_code": "SWE_002", "title": "Backend Developer (Python / FastAPI)", "domain": "Software Engineering"},
+      {"role_code": "DATA_001", "title": "Data Analyst / Analytics Engineer", "domain": "Data & Analytics"}
+    ]
+  },
+  "constraints": {
+    "do_not_invent_scores": true,
+    "do_not_invent_credentials": true,
+    "evidence_only": true
+  }
+}

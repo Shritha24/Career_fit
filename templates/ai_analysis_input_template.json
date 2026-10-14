@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "student": {
+    "student_id": "",
+    "name": "",
+    "usn": "",
+    "college_name": "",
+    "department": "",
+    "semester": null
+  },
+  "assessment": {
+    "technical": {
+      "score": null,
+      "max_score": null,
+      "percentage": null,
+      "topics": []
+    },
+    "aptitude": {
+      "score": null,
+      "max_score": null,
+      "percentage": null,
+      "topics": []
+    },
+    "verbal": {
+      "score": null,
+      "max_score": null,
+      "percentage": null,
+      "topics": []
+    }
+  },
+  "psychometric": {
+    "status": "UNASSESSED",
+    "traits": {}
+  },
+  "skill_evidence": {
+    "strengths": [],
+    "gaps": []
+  },
+  "career_library": {
+    "candidate_roles": []
+  },
+  "constraints": {
+    "do_not_invent_scores": true,
+    "do_not_invent_credentials": true,
+    "evidence_only": true
+  }
+}

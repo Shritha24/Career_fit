@@ -1,0 +1,5 @@
+Question Number,Section,Topic,Question Text,Option A,Option B,Option C,Option D,Correct Answer,Marks,Explanation
+1,Technical,Data Structures,What is the worst-case time complexity of searching an element in an unbalanced Binary Search Tree?,O(1),O(log n),O(n),O(n log n),C,1.0,"In worst case (skewed tree), BST degrades to a linked list with O(n) search."
+2,Technical,Algorithms,Which sorting algorithm achieves stable O(n log n) performance regardless of input distribution?,Quick Sort,Merge Sort,Heap Sort,Selection Sort,B,1.0,Merge sort guarantees O(n log n) worst-case time complexity and is stable.
+3,Aptitude,Quantitative Aptitude,A train running at 72 km/hr crosses a platform 200 m long in 20 seconds. What is the length of the train?,150 m,200 m,250 m,300 m,B,1.0,Speed = 72 * (5/18) = 20 m/s. Total distance = 20 * 20 = 400 m. Train length = 400 - 200 = 200 m.
+4,Verbal,Reading Comprehension,Identify the synonym for the word 'METICULOUS':,Careless,Painstaking,Hasty,Indifferent,B,1.0,Meticulous means showing great attention to detail; painstaking.
