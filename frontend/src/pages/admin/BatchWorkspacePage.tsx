@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import api, { downloadAuthenticatedFile } from '../../services/api';
 import {
   Layers, CheckCircle2, AlertCircle, ChevronRight,
@@ -11,6 +11,7 @@ import {
 
 export const BatchWorkspacePage: React.FC = () => {
   const { batchId } = useParams<{ collegeId: string; batchId: string }>();
+  const navigate = useNavigate();
 
   const [batch, setBatch] = useState<any>(null);
   const [workflow, setWorkflow] = useState<any>(null);
@@ -816,11 +817,13 @@ export const BatchWorkspacePage: React.FC = () => {
 
         <div className="flex items-center gap-2">
           <button
+            type="button"
             onClick={loadAllData}
-            className="p-2 text-slate-600 hover:text-navy-900 hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors"
-            title="Refresh Batch State"
+            className="px-3.5 py-2 text-slate-700 hover:text-navy-950 hover:bg-slate-100 rounded-xl border border-slate-200 font-bold text-xs inline-flex items-center gap-1.5 transition-colors shadow-2xs"
+            title="Refresh Batch State from Live Database"
           >
-            <RefreshCw className="w-4 h-4" />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-amber-600' : 'text-slate-600'}`} />
+            <span>Refresh State</span>
           </button>
         </div>
       </div>
@@ -923,39 +926,53 @@ export const BatchWorkspacePage: React.FC = () => {
 
       {/* 10-Step Visual Pipeline Tracker */}
       <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700">
-            10-Stage Assessment & Career Intelligence Pipeline
-          </h3>
-          <span className="text-xs text-slate-500">Live Database State</span>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold uppercase tracking-wider text-navy-950">
+              10-Stage Assessment & Career Intelligence Pipeline
+            </h3>
+            <p className="text-xs text-slate-500">Live database-backed execution sequence from onboarding to report publication.</p>
+          </div>
+          <span className="text-xs font-semibold px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg shrink-0">
+            Live Database State
+          </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-10 gap-2.5">
           {[
-            { key: 'batch_setup', label: '1. Setup', status: 'completed' },
-            { key: 'student_master', label: '2. Student Master', status: (counts.students_in_batch || 0) > 0 ? 'completed' : 'pending' },
-            { key: 'assessment_data', label: '3. Exam Data', status: (counts.questions || 0) > 0 && batch?.is_answer_key_verified ? 'completed' : 'pending' },
-            { key: 'validation', label: '4. Validation', status: (counts.responses_received || 0) > 0 ? 'completed' : 'locked' },
-            { key: 'evaluation', label: '5. Evaluation', status: (counts.evaluated_students || 0) > 0 ? 'completed' : (batch?.is_scored ? 'ready' : 'locked') },
-            { key: 'psychometric', label: '6. Psychometric', status: (counts.psychometric_completed || 0) > 0 ? 'completed' : 'locked' },
-            { key: 'ai_analysis', label: '7. AI Career', status: (counts.ai_analyzed || 0) > 0 ? 'completed' : 'locked' },
-            { key: 'reports', label: '8. Reports', status: (counts.reports_generated || 0) > 0 ? 'completed' : 'locked' },
-            { key: 'review', label: '9. QA Review', status: (counts.reports_approved || 0) > 0 && counts.reports_approved >= (counts.reports_generated || 1) ? 'completed' : 'locked' },
-            { key: 'publication', label: '10. Publish', status: batch?.is_published ? 'completed' : 'locked' },
-          ].map((stage, idx) => (
-            <div
+            { key: 'batch_setup', num: '1', title: 'Setup', status: 'completed', tab: 'student_master' },
+            { key: 'student_master', num: '2', title: 'Student Master', status: (counts.students_in_batch || 0) > 0 ? 'completed' : 'pending', tab: 'student_master' },
+            { key: 'assessment_data', num: '3', title: 'Exam Data', status: (counts.questions || 0) > 0 && batch?.is_answer_key_verified ? 'completed' : 'pending', tab: 'pipeline' },
+            { key: 'validation', num: '4', title: 'Validation', status: (counts.responses_received || 0) > 0 ? 'completed' : 'locked', tab: 'pipeline' },
+            { key: 'evaluation', num: '5', title: 'Evaluation', status: (counts.evaluated_students || 0) > 0 ? 'completed' : (batch?.is_scored ? 'ready' : 'locked'), tab: 'pipeline' },
+            { key: 'psychometric', num: '6', title: 'Psychometrics', status: (counts.psychometric_completed || 0) > 0 ? 'completed' : 'locked', tab: 'psychometric' },
+            { key: 'ai_analysis', num: '7', title: 'AI Career', status: (counts.ai_analyzed || 0) > 0 ? 'completed' : 'locked', tab: 'pipeline' },
+            { key: 'reports', num: '8', title: 'Reports', status: (counts.reports_generated || 0) > 0 ? 'completed' : 'locked', tab: 'reports' },
+            { key: 'review', num: '9', title: 'QA Review', status: (counts.reports_approved || 0) > 0 && counts.reports_approved >= (counts.reports_generated || 1) ? 'completed' : 'locked', tab: 'reports' },
+            { key: 'publication', num: '10', title: 'Publish', status: batch?.is_published ? 'completed' : 'locked', tab: 'pipeline' },
+          ].map((stage) => (
+            <button
               key={stage.key}
-              className={`p-2.5 rounded-lg border text-center text-xs font-semibold flex flex-col items-center justify-center gap-1 transition-all ${
+              type="button"
+              onClick={() => {
+                setActiveTab(stage.tab as any);
+                if (stage.tab === 'psychometric') fetchPsychometrics();
+                if (stage.tab === 'reports') fetchReports();
+                if (stage.tab === 'questions') fetchQuestions();
+              }}
+              className={`p-2.5 rounded-xl border text-center text-xs transition-all flex flex-col items-center justify-between gap-1.5 cursor-pointer hover:shadow-xs focus:outline-none focus:ring-2 focus:ring-amber-400 ${
                 stage.status === 'completed'
-                  ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-bold'
+                  ? 'bg-emerald-50/80 border-emerald-300 text-emerald-950 font-bold'
                   : stage.status === 'ready'
-                  ? 'bg-amber-50 border-amber-300 text-amber-900 font-bold animate-pulse'
+                  ? 'bg-amber-50 border-amber-300 text-amber-950 font-bold animate-pulse'
                   : stage.status === 'pending'
-                  ? 'bg-blue-50 border-blue-200 text-blue-900'
+                  ? 'bg-blue-50 border-blue-200 text-blue-900 font-semibold'
                   : 'bg-slate-50 border-slate-200 text-slate-400'
               }`}
+              title={`Click to view Stage ${stage.num}: ${stage.title}`}
             >
-              <div className="flex items-center gap-1">
+              <div className="flex items-center justify-between w-full text-[10px]">
+                <span className="font-bold opacity-75">#{stage.num}</span>
                 {stage.status === 'completed' ? (
                   <Check className="w-3.5 h-3.5 text-emerald-600 stroke-[3]" />
                 ) : stage.status === 'locked' ? (
@@ -963,9 +980,20 @@ export const BatchWorkspacePage: React.FC = () => {
                 ) : (
                   <span className="w-2 h-2 rounded-full bg-amber-500" />
                 )}
-                <span>{stage.label}</span>
               </div>
-            </div>
+              <span className="font-bold text-[11px] leading-tight text-center truncate w-full">{stage.title}</span>
+              <span className={`text-[9px] uppercase px-1.5 py-0.5 rounded font-black tracking-wider ${
+                stage.status === 'completed'
+                  ? 'bg-emerald-200/70 text-emerald-900'
+                  : stage.status === 'ready'
+                  ? 'bg-amber-200 text-amber-900'
+                  : stage.status === 'pending'
+                  ? 'bg-blue-100 text-blue-800'
+                  : 'bg-slate-200 text-slate-600'
+              }`}>
+                {stage.status === 'completed' ? 'Done' : stage.status === 'ready' ? 'Ready' : stage.status === 'pending' ? 'Pending' : 'Locked'}
+              </span>
+            </button>
           ))}
         </div>
       </div>
@@ -1357,7 +1385,7 @@ export const BatchWorkspacePage: React.FC = () => {
                   title="Download Excel Template"
                 >
                   <Download className="w-3.5 h-3.5 text-slate-600" />
-                  Template
+                  Download Template (.xlsx)
                 </button>
 
                 <button
@@ -1387,7 +1415,7 @@ export const BatchWorkspacePage: React.FC = () => {
                   className="px-3 py-1.5 text-xs font-bold text-navy-950 bg-amber-400 hover:bg-amber-500 rounded-lg shadow-2xs transition-colors inline-flex items-center gap-1.5"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  Import
+                  Import Roster
                 </button>
 
                 <button
@@ -1421,10 +1449,11 @@ export const BatchWorkspacePage: React.FC = () => {
                   </select>
                   <button
                     onClick={() => setStudentSortOrder(studentSortOrder === 'asc' ? 'desc' : 'asc')}
-                    className="p-1 text-slate-500 hover:text-slate-800 border border-slate-200 rounded bg-white"
+                    className="px-2 py-1 text-slate-700 hover:text-slate-900 border border-slate-200 rounded bg-white text-xs font-bold inline-flex items-center gap-1"
                     title={`Sort ${studentSortOrder === 'asc' ? 'Descending' : 'Ascending'}`}
                   >
-                    <ArrowUpDown className="w-3.5 h-3.5" />
+                    <ArrowUpDown className="w-3 h-3 text-slate-500" />
+                    <span>{studentSortOrder === 'asc' ? 'Asc' : 'Desc'}</span>
                   </button>
                 </div>
               </div>
@@ -1629,23 +1658,23 @@ export const BatchWorkspacePage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => downloadTemplateFile('assessment_question_template.xlsx')}
-                    className="px-2 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
+                    className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
                   >
-                    <Download className="w-3 h-3 text-blue-600" /> Template (.xlsx)
+                    <Download className="w-3 h-3 text-blue-600" /> Download Template (.xlsx)
                   </button>
                   <button
                     type="button"
                     onClick={() => downloadTemplateFile('assessment_question_template.csv')}
-                    className="px-2 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
+                    className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
                   >
-                    <Download className="w-3 h-3 text-blue-600" /> (.csv)
+                    <Download className="w-3 h-3 text-blue-600" /> Download Template (.csv)
                   </button>
                   <button
                     type="button"
                     onClick={() => downloadTemplateFile('assessment_question_sample.xlsx')}
-                    className="px-2 py-1 text-[11px] font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors inline-flex items-center gap-1"
+                    className="px-2.5 py-1 text-[11px] font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors inline-flex items-center gap-1"
                   >
-                    <FileSpreadsheet className="w-3 h-3" /> Sample (.xlsx)
+                    <FileSpreadsheet className="w-3 h-3" /> Sample Question Paper (.xlsx)
                   </button>
                 </div>
 
@@ -1672,6 +1701,15 @@ export const BatchWorkspacePage: React.FC = () => {
                   {uploadingQp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                   Upload Question Paper
                 </button>
+                {counts.questions > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('questions')}
+                    className="w-full py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5"
+                  >
+                    <Eye className="w-3.5 h-3.5 text-blue-600" /> Preview Extracted Questions ({counts.questions})
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1699,23 +1737,23 @@ export const BatchWorkspacePage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => downloadTemplateFile('answer_key_template.xlsx')}
-                    className="px-2 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
+                    className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
                   >
-                    <Download className="w-3 h-3 text-purple-600" /> Template (.xlsx)
+                    <Download className="w-3 h-3 text-purple-600" /> Download Template (.xlsx)
                   </button>
                   <button
                     type="button"
                     onClick={() => downloadTemplateFile('answer_key_template.csv')}
-                    className="px-2 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
+                    className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
                   >
-                    <Download className="w-3 h-3 text-purple-600" /> (.csv)
+                    <Download className="w-3 h-3 text-purple-600" /> Download Template (.csv)
                   </button>
                   <button
                     type="button"
                     onClick={() => downloadTemplateFile('answer_key_sample.xlsx')}
-                    className="px-2 py-1 text-[11px] font-semibold text-purple-800 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-md transition-colors inline-flex items-center gap-1"
+                    className="px-2.5 py-1 text-[11px] font-semibold text-purple-800 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-md transition-colors inline-flex items-center gap-1"
                   >
-                    <FileSpreadsheet className="w-3 h-3" /> Sample (.xlsx)
+                    <FileSpreadsheet className="w-3 h-3" /> Sample Answer Key (.xlsx)
                   </button>
                 </div>
 
@@ -1769,23 +1807,23 @@ export const BatchWorkspacePage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => downloadTemplateFile('student_response_template.xlsx')}
-                    className="px-2 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
+                    className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
                   >
-                    <Download className="w-3 h-3 text-emerald-600" /> Template (.xlsx)
+                    <Download className="w-3 h-3 text-emerald-600" /> Download Template (.xlsx)
                   </button>
                   <button
                     type="button"
                     onClick={() => downloadTemplateFile('student_response_template.csv')}
-                    className="px-2 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
+                    className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
                   >
-                    <Download className="w-3 h-3 text-emerald-600" /> (.csv)
+                    <Download className="w-3 h-3 text-emerald-600" /> Download Template (.csv)
                   </button>
                   <button
                     type="button"
                     onClick={() => downloadTemplateFile('student_response_sample.xlsx')}
-                    className="px-2 py-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors inline-flex items-center gap-1"
+                    className="px-2.5 py-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors inline-flex items-center gap-1"
                   >
-                    <FileSpreadsheet className="w-3 h-3" /> Sample (.xlsx)
+                    <FileSpreadsheet className="w-3 h-3" /> Sample Response Sheet (.xlsx)
                   </button>
                 </div>
 
@@ -1816,39 +1854,105 @@ export const BatchWorkspacePage: React.FC = () => {
             </div>
           </div>
 
-          {/* Fallback Card: Create Student Master from Responses */}
-          {counts.students_in_batch === 0 && counts.responses_received > 0 && (
-            <div className="p-4 bg-amber-50 rounded-2xl border border-amber-300 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <h4 className="font-bold text-amber-950 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-700" />
-                  Student Master is empty for this batch
-                </h4>
-                <p className="text-xs text-amber-800">
-                  We detected response records in the uploaded file. You can create the batch Student Master directly from these records.
-                </p>
+          {/* Stage 4: Validation & Response Mapping Card */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-teal-100 text-teal-900 border border-teal-200">
+                  Stage 4: Validation & Response Mapping
+                </span>
+                {counts.responses_received > 0 && counts.students_in_batch > 0 ? (
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600">
+                    <CheckCircle2 className="w-4 h-4" /> Mapped
+                  </span>
+                ) : counts.responses_received > 0 ? (
+                  <span className="text-xs font-semibold text-amber-600">Responses Staged</span>
+                ) : (
+                  <span className="text-xs font-semibold text-slate-400">Waiting for Data</span>
+                )}
               </div>
-              <button
-                onClick={handleCreateStudentMasterFromResponses}
-                disabled={creatingFromResponses}
-                className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-navy-950 font-bold text-xs rounded-xl shadow-sm transition-all inline-flex items-center gap-2"
-              >
-                {creatingFromResponses ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserPlus className="w-3.5 h-3.5" />}
-                Create Student Master from Responses
-              </button>
+              <h4 className="font-bold text-navy-950">Candidate Response Mapping & Integrity Check</h4>
+              <p className="text-xs text-slate-500 mt-1 mb-3">
+                Verifies submitted USNs against the official Student Master roster, checking for duplicate submissions and missing students.
+              </p>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
+                <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 block">Enrolled Roster</span>
+                  <span className="text-base font-bold text-navy-950 font-mono">{counts.students_in_batch || 0}</span>
+                </div>
+                <div className="p-2.5 bg-emerald-50 rounded-xl border border-emerald-200">
+                  <span className="text-[10px] uppercase font-bold text-emerald-800 block">Mapped Responses</span>
+                  <span className="text-base font-bold text-emerald-700 font-mono">{counts.responses_received || 0}</span>
+                </div>
+                <div className="p-2.5 bg-purple-50 rounded-xl border border-purple-200">
+                  <span className="text-[10px] uppercase font-bold text-purple-800 block">Answer Key</span>
+                  <span className="text-base font-bold text-purple-700">{batch?.is_answer_key_verified ? 'Verified' : 'Pending'}</span>
+                </div>
+                <div className="p-2.5 bg-blue-50 rounded-xl border border-blue-200">
+                  <span className="text-[10px] uppercase font-bold text-blue-800 block">Questions Config</span>
+                  <span className="text-base font-bold text-navy-950 font-mono">{counts.questions || 0}</span>
+                </div>
+              </div>
+
+              {counts.students_in_batch === 0 && counts.responses_received > 0 && (
+                <div className="p-3 bg-amber-50 rounded-xl border border-amber-300 text-xs text-amber-900 mb-3 space-y-1">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-600" />
+                    Student Master is empty for this batch
+                  </p>
+                  <p className="text-amber-800">
+                    We detected response records in the uploaded file. You can populate the batch Student Master directly from these records.
+                  </p>
+                </div>
+              )}
             </div>
-          )}
+
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  fetchBatchDetails();
+                  fetchStudentMaster();
+                  fetchValidationReport();
+                }}
+                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs transition-colors inline-flex items-center gap-1.5"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-slate-500" /> Validate & Sync Mapping
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('student_master')}
+                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs transition-colors inline-flex items-center gap-1.5"
+              >
+                <Users className="w-3.5 h-3.5 text-slate-500" /> View Student Roster
+              </button>
+
+              {counts.students_in_batch === 0 && counts.responses_received > 0 && (
+                <button
+                  type="button"
+                  onClick={handleCreateStudentMasterFromResponses}
+                  disabled={creatingFromResponses}
+                  className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-navy-950 font-bold rounded-xl text-xs shadow-sm transition-all inline-flex items-center gap-1.5"
+                >
+                  {creatingFromResponses ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserPlus className="w-3.5 h-3.5" />}
+                  Create Student Master from Responses
+                </button>
+              )}
+            </div>
+          </div>
 
           {/* Pipeline Execution Stages Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Stage 5: Deterministic Evaluation */}
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Stage 5</span>
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Stage 5: Evaluation</span>
                 <span className={`px-2.5 py-1 text-xs font-bold rounded-full ${
                   counts.evaluated_students > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
                 }`}>
-                  {counts.evaluated_students > 0 ? 'Completed' : 'Pending'}
+                  {counts.evaluated_students > 0 ? `${counts.evaluated_students} Evaluated` : 'Pending'}
                 </span>
               </div>
               <div>
@@ -1865,20 +1969,31 @@ export const BatchWorkspacePage: React.FC = () => {
                 </div>
               )}
 
-              <button
-                onClick={handleEvaluate}
-                disabled={evaluating || Boolean(stages.evaluation?.lock_reason)}
-                className="w-full py-2.5 bg-navy-950 hover:bg-navy-900 text-white font-bold rounded-xl text-sm shadow-sm transition-all disabled:opacity-40 flex items-center justify-center gap-2"
-              >
-                {evaluating ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                Execute Scoring Calculation
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={handleEvaluate}
+                  disabled={evaluating || Boolean(stages.evaluation?.lock_reason)}
+                  className="flex-1 py-2.5 bg-navy-950 hover:bg-navy-900 text-white font-bold rounded-xl text-sm shadow-sm transition-all disabled:opacity-40 flex items-center justify-center gap-2"
+                >
+                  {evaluating ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                  Run Evaluation
+                </button>
+                {counts.evaluated_students > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('student_master')}
+                    className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-navy-950 font-bold rounded-xl text-sm transition-colors inline-flex items-center gap-1.5"
+                  >
+                    View Marks
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Stage 6: Psychometric Assessment */}
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Stage 6</span>
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Stage 6: Psychometric</span>
                 <span className={`px-2.5 py-1 text-xs font-bold rounded-full ${
                   counts.psychometric_completed > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
                 }`}>
@@ -1886,7 +2001,7 @@ export const BatchWorkspacePage: React.FC = () => {
                 </span>
               </div>
               <div>
-                <h4 className="text-lg font-bold text-navy-950">Psychometric Assessment</h4>
+                <h4 className="text-lg font-bold text-navy-950">Psychometric Assessment & 13-Trait Engine</h4>
                 <p className="text-xs text-slate-500 mt-1 mb-2">
                   Upload candidate psychometric response export or SJT survey responses and evaluate 13 behavioural competencies.
                 </p>
@@ -1895,23 +2010,23 @@ export const BatchWorkspacePage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => downloadTemplateFile('psychometric_response_template.xlsx')}
-                    className="px-2 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
+                    className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
                   >
-                    <Download className="w-3 h-3 text-purple-600" /> Template (.xlsx)
+                    <Download className="w-3 h-3 text-purple-600" /> Download Template (.xlsx)
                   </button>
                   <button
                     type="button"
                     onClick={() => downloadTemplateFile('psychometric_response_template.csv')}
-                    className="px-2 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
+                    className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
                   >
-                    <Download className="w-3 h-3 text-purple-600" /> (.csv)
+                    <Download className="w-3 h-3 text-purple-600" /> Download Template (.csv)
                   </button>
                   <button
                     type="button"
                     onClick={() => downloadTemplateFile('psychometric_response_sample.xlsx')}
-                    className="px-2 py-1 text-[11px] font-semibold text-purple-800 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-md transition-colors inline-flex items-center gap-1"
+                    className="px-2.5 py-1 text-[11px] font-semibold text-purple-800 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-md transition-colors inline-flex items-center gap-1"
                   >
-                    <FileSpreadsheet className="w-3 h-3" /> Sample (.xlsx)
+                    <FileSpreadsheet className="w-3 h-3" /> Sample Responses (.xlsx)
                   </button>
                 </div>
               </div>
@@ -1923,7 +2038,7 @@ export const BatchWorkspacePage: React.FC = () => {
                 </div>
               )}
 
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() => setShowPsychometricModal(true)}
                   disabled={Boolean(stages.psychometric?.lock_reason)}
@@ -1939,6 +2054,14 @@ export const BatchWorkspacePage: React.FC = () => {
                 >
                   {scoringPsychometric ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 text-amber-400" />}
                   Score Traits
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/admin/psychometric')}
+                  className="px-3 py-2.5 bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 font-bold rounded-xl text-xs transition-colors inline-flex items-center gap-1"
+                >
+                  <Brain className="w-3.5 h-3.5 text-purple-700" />
+                  Open Conversion Wizard
                 </button>
               </div>
             </div>
@@ -2169,6 +2292,14 @@ export const BatchWorkspacePage: React.FC = () => {
                     )}
                   </div>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('reports')}
+                  className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <FileText className="w-3.5 h-3.5 text-indigo-600" /> View Report Status & Inventory
+                </button>
               </div>
             </div>
 
@@ -2196,11 +2327,20 @@ export const BatchWorkspacePage: React.FC = () => {
                 </div>
               )}
 
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('reports')}
+                  className="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-navy-950 font-bold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <Eye className="w-3.5 h-3.5 text-slate-600" />
+                  Review Reports
+                </button>
+
                 <button
                   onClick={handleBulkApprove}
                   disabled={counts.reports_generated === 0}
-                  className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-navy-950 font-bold rounded-xl text-sm transition-all disabled:opacity-40 flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-navy-950 font-bold rounded-xl text-xs sm:text-sm transition-all disabled:opacity-40 flex items-center justify-center gap-1.5"
                 >
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   Bulk Approve
@@ -2209,12 +2349,23 @@ export const BatchWorkspacePage: React.FC = () => {
                 <button
                   onClick={handlePublish}
                   disabled={publishing || counts.reports_approved === 0}
-                  className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-sm transition-all disabled:opacity-40 flex items-center justify-center gap-2"
+                  className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs sm:text-sm shadow-sm transition-all disabled:opacity-40 flex items-center justify-center gap-2"
                 >
                   {publishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                   Publish Live
                 </button>
               </div>
+
+              {(processingStatus?.reports?.generated || counts.reports_generated || 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={handleDownloadBatchZip}
+                  className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download All Reports (ZIP Archive)
+                </button>
+              )}
             </div>
           </div>
         </div>

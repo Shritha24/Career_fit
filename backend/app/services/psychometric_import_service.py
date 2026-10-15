@@ -260,6 +260,7 @@ class PsychometricImportService:
         missing_usn_count = 0
         valid_rows = []
         invalid_rows = []
+        name_mismatches = []
 
         for idx, row in df.iterrows():
             row_num = idx + 2  # 1-indexed Excel row (header is row 1)
@@ -336,11 +337,22 @@ class PsychometricImportService:
                 })
                 continue
 
+            name_mismatch = bool(student_name and student.name and student_name.strip().lower() != student.name.strip().lower())
+            if name_mismatch:
+                name_mismatches.append({
+                    "row_number": row_num,
+                    "usn": clean_usn,
+                    "file_name": student_name,
+                    "db_name": student.name
+                })
+
             valid_rows.append({
                 "row_number": row_num,
                 "student_id": student.id,
                 "usn": student.usn,
                 "student_name": student.name,
+                "file_student_name": student_name,
+                "name_mismatch": name_mismatch,
                 "trait_scores": trait_scores
             })
 
@@ -369,6 +381,8 @@ class PsychometricImportService:
             "duplicate_count": len(duplicate_usns),
             "unmatched_count": len(unmatched_usns),
             "missing_usn_count": missing_usn_count,
+            "name_mismatch_count": len(name_mismatches),
+            "name_mismatches": name_mismatches[:15],
             "existing_count": existing_count,
             "valid_rows": valid_rows,
             "invalid_rows": invalid_rows,
