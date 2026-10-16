@@ -41,6 +41,7 @@ from backend.app.services.audit_service import AuditService
 from backend.app.services.batch_workflow_service import BatchWorkflowService
 from backend.app.services.career_library import CareerLibraryService
 from backend.app.services.psychometric_engine import PsychometricEngine, TRAITS_LIST
+from backend.app.services.assessment_scoring_service import AssessmentScoringService
 
 
 router = APIRouter(tags=["Assessment Batches & Post-Exam Pipeline"])
@@ -445,10 +446,9 @@ async def get_batch_student_master(
         .group_by(StudentResponse.student_id)
         .all()
     )
-    eval_results = {
-        r.student_id: r
-        for r in db.query(AssessmentResult).filter(AssessmentResult.batch_id == batch.id).all()
-    }
+    eval_results_students = set(
+        r[0] for r in db.query(AssessmentResult.student_id).filter(AssessmentResult.batch_id == batch.id).distinct().all()
+    )
     reports_map = {
         r.student_id: r
         for r in db.query(Report).filter(Report.batch_id == batch.id).all()
@@ -479,10 +479,18 @@ async def get_batch_student_master(
         if has_resp:
             responses_received_count += 1
 
-        eval_res = eval_results.get(s.id)
-        is_eval = eval_res is not None
+        is_eval = s.id in eval_results_students
+        stu_pct, stu_score, stu_max = None, None, None
+        tech_s, verb_s, apt_s = None, None, None
         if is_eval:
             evaluated_count += 1
+            scores = AssessmentScoringService.get_student_batch_scores(db=db, student_id=s.id, batch_id=batch.id)
+            stu_pct = scores["overall"]["percentage"]
+            stu_score = scores["overall"]["score"]
+            stu_max = scores["overall"]["max"]
+            tech_s = scores["technical"]
+            verb_s = scores["verbal"]
+            apt_s = scores["aptitude"]
 
         rep = reports_map.get(s.id)
         stu_user = db.query(User).filter(User.student_id == s.id).first()
@@ -502,9 +510,15 @@ async def get_batch_student_master(
             "has_responses": has_resp,
             "evaluated": is_eval,
             "has_psychometrics": s.id in psycho_map,
-            "percentage": eval_res.percentage if eval_res else None,
-            "score": eval_res.score if eval_res else None,
-            "max_score": eval_res.max_score if eval_res else None,
+            "percentage": stu_pct,
+            "score": stu_score,
+            "max_score": stu_max,
+            "technical_score": tech_s["score"] if tech_s else None,
+            "technical_max": tech_s["max"] if tech_s else None,
+            "verbal_score": verb_s["score"] if verb_s else None,
+            "verbal_max": verb_s["max"] if verb_s else None,
+            "aptitude_score": apt_s["score"] if apt_s else None,
+            "aptitude_max": apt_s["max"] if apt_s else None,
             "report_id": rep.id if rep else None,
             "report_status": rep.status.value if rep else "NOT_GENERATED",
             "pdf_path": rep.pdf_path if rep else None,
@@ -1449,8 +1463,18 @@ async def upload_question_paper(
             assessments_map[cat_name].total_marks = float(marks_sum)
             
     batch.is_questions_verified = True
-    if batch.status == BatchStatus.DRAFT:
-        batch.status = BatchStatus.DATA_UPLOADED
+    # Downstream invalidation: Question paper changes invalidate key, evaluation, and reports
+    batch.is_answer_key_verified = False
+    batch.is_scored = False
+    batch.is_reports_generated = False
+    batch.is_approved = False
+    batch.is_published = False
+    batch.status = BatchStatus.DATA_UPLOADED
+
+    db.query(Report).filter(Report.batch_id == batch.id).update(
+        {Report.status: ReportStatus.UNDER_REVIEW},
+        synchronize_session=False
+    )
         
     db.commit()
     
@@ -1547,6 +1571,71 @@ async def verify_batch_questions(
         data={"batch_id": batch.id, "is_questions_verified": True, "workflow": wf_state}
     )
 
+@router.get("/batches/{batch_id}/answer-key/template")
+@router.get("/batches/{batch_id}/answer-key/template/")
+async def download_batch_answer_key_template(
+    batch_id: int,
+    format: str = Query("xlsx", pattern="^(xlsx|csv)$"),
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin)
+):
+    """
+    Generates a batch-specific answer key template pre-populated with questions,
+    topics, sections, marks, and unique question identity fingerprints.
+    """
+    batch = db.query(AssessmentBatch).filter(AssessmentBatch.id == batch_id).first()
+    if not batch:
+        raise HTTPException(status_code=404, detail="Batch not found")
+        
+    questions = db.query(Question).filter(Question.batch_id == batch.id).order_by(Question.question_number).all()
+    if not questions:
+        raise HTTPException(
+            status_code=409,
+            detail="No questions configured for this batch. Upload Question Paper before downloading Answer Key template."
+        )
+
+    rows = []
+    for q in questions:
+        q_num = q.question_number
+        sec = q.section or "General"
+        top = q.topic or "General Concepts"
+        q_text = q.question_text or ""
+        marks = float(q.marks or 1.0)
+        fp = AssessmentScoringService.generate_question_fingerprint(q_num, sec, top, q_text, marks)
+        rows.append({
+            "Question Number": q_num,
+            "Question Fingerprint": fp,
+            "Section": sec,
+            "Topic": top,
+            "Marks": marks,
+            "Question Text": q_text,
+            "Correct Answer (A, B, C, D)": ""  # Blank for Ops/Admin to enter
+        })
+
+    df = pd.DataFrame(rows)
+    filename = f"batch_{batch.batch_code or batch.id}_answer_key_template.{format}"
+    
+    if format == "csv":
+        stream = io.StringIO()
+        df.to_csv(stream, index=False)
+        stream.seek(0)
+        return StreamingResponse(
+            iter([stream.getvalue()]),
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        )
+    else:
+        stream = io.BytesIO()
+        with pd.ExcelWriter(stream, engine="openpyxl") as writer:
+            df.to_excel(writer, index=False, sheet_name="Answer Key")
+        stream.seek(0)
+        return StreamingResponse(
+            stream,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        )
+
+
 @router.post("/batches/{batch_id}/answer-key/upload", response_model=APIResponse)
 @router.post("/batches/{batch_id}/answer-key/upload/", response_model=APIResponse)
 @router.post("/batches/{batch_id}/upload/answer-key", response_model=APIResponse)
@@ -1561,15 +1650,6 @@ async def upload_answer_key(
     if not batch:
         raise HTTPException(status_code=404, detail="Batch not found")
     
-    filename = f"batch_{batch_id}_ak_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{file.filename}"
-    file_path = BATCH_FILES_DIR / filename
-    
-    contents = await file.read()
-    with open(file_path, "wb") as f:
-        f.write(contents)
-    
-    batch.answer_key_path = str(file_path)
-    
     questions = db.query(Question).filter(Question.batch_id == batch.id).all()
     if not questions:
         raise HTTPException(
@@ -1577,115 +1657,207 @@ async def upload_answer_key(
             detail="No questions configured for this batch. Upload Question Paper before uploading Answer Key."
         )
     
-    q_by_num = {q.question_number: q for q in questions if q.question_number}
+    contents = await file.read()
     
     try:
         if file.filename.lower().endswith('.csv'):
             df = pd.read_csv(io.BytesIO(contents))
         else:
             df = pd.read_excel(io.BytesIO(contents))
-            
-        df.columns = [str(c).strip().lower().replace(" ", "_") for c in df.columns]
-        
-        # Identify columns
-        q_col = None
-        for c in ["question_number", "q_no", "qno", "question_id", "question", "q"]:
-            if c in df.columns:
-                q_col = c
-                break
-        if not q_col:
-            q_col = df.columns[0]
-            
-        ans_col = None
-        for c in ["correct_answer", "answer", "key", "correct_option", "ans"]:
-            if c in df.columns:
-                ans_col = c
-                break
-        if not ans_col and len(df.columns) > 1:
-            ans_col = df.columns[1]
-            
-        sec_col = None
-        for c in ["section", "category", "module", "domain"]:
-            if c in df.columns:
-                sec_col = c
-                break
-                
-        marks_col = "marks" if "marks" in df.columns else ("mark" if "mark" in df.columns else None)
-        
-        matched_count = 0
-        unmatched_questions = []
-        invalid_answers = []
-        section_mismatches = []
-        seen_q_nums = set()
-        
-        for idx, row in df.iterrows():
-            raw_q = row.get(q_col)
-            if raw_q is None or pd.isna(raw_q):
-                continue
-                
-            try:
-                q_int = int(raw_q)
-            except (ValueError, TypeError):
-                unmatched_questions.append({"row": idx + 2, "raw_value": str(raw_q), "reason": "Invalid integer question number"})
-                continue
-                
-            seen_q_nums.add(q_int)
-            q_obj = q_by_num.get(q_int)
-            if not q_obj:
-                unmatched_questions.append({"row": idx + 2, "question_number": q_int, "reason": "Question number not found in Question Paper"})
-                continue
-                
-            raw_ans = str(row.get(ans_col, "")).strip().upper() if ans_col and not pd.isna(row.get(ans_col)) else ""
-            if raw_ans not in ["A", "B", "C", "D"]:
-                invalid_answers.append({"row": idx + 2, "question_number": q_int, "answer": raw_ans, "reason": "Answer must be A, B, C, or D"})
-                continue
-                
-            if sec_col and not pd.isna(row.get(sec_col)):
-                row_sec = str(row.get(sec_col)).strip().lower()
-                q_sec = str(q_obj.section or "").strip().lower()
-                if row_sec and q_sec and row_sec not in q_sec and q_sec not in row_sec:
-                    section_mismatches.append({"question_number": q_int, "key_section": row.get(sec_col), "qp_section": q_obj.section})
-                    
-            q_obj.correct_answer = raw_ans
-            if marks_col and not pd.isna(row.get(marks_col)):
-                try:
-                    q_obj.marks = float(row.get(marks_col))
-                except (ValueError, TypeError):
-                    pass
-            matched_count += 1
-            
-        missing_in_key = [q_num for q_num in q_by_num.keys() if q_num not in seen_q_nums]
-        
-        if matched_count == 0:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Answer key contained 0 matching question numbers. Expected question numbers: {list(q_by_num.keys())[:10]}..."
-            )
-            
-        batch.is_answer_key_verified = True
-        db.commit()
-        
-        wf_state = BatchWorkflowService.get_batch_workflow_state(batch, db)
-        return APIResponse(
-            success=True,
-            message=f"Answer key verified successfully. {matched_count}/{len(questions)} question keys matched and updated.",
-            data={
-                "batch_id": batch.id,
-                "total_batch_questions": len(questions),
-                "matched_count": matched_count,
-                "unmatched_count": len(unmatched_questions),
-                "unmatched_questions": unmatched_questions[:5],
-                "missing_in_key_count": len(missing_in_key),
-                "missing_question_numbers": missing_in_key[:10],
-                "invalid_answers_count": len(invalid_answers),
-                "section_mismatches_count": len(section_mismatches),
-                "workflow": wf_state
-            }
-        )
-    except HTTPException:
-        raise
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Failed to process answer key file: {str(e)}")
+        raise HTTPException(status_code=400, detail=f"Failed to parse answer key spreadsheet: {str(e)}")
+        
+    df.columns = [str(c).strip().lower().replace(" ", "_") for c in df.columns]
+    
+    # 1. Detect columns
+    q_col = None
+    for c in ["question_number", "q_no", "qno", "question_id", "question", "q"]:
+        if c in df.columns:
+            q_col = c
+            break
+    if not q_col:
+        q_col = df.columns[0]
+        
+    ans_col = None
+    for c in ["correct_answer", "answer", "key", "correct_option", "ans", "correct_answer_(a,_b,_c,_d)"]:
+        if c in df.columns:
+            ans_col = c
+            break
+    if not ans_col and len(df.columns) > 1:
+        ans_col = df.columns[1]
+        
+    fp_col = None
+    for c in ["question_fingerprint", "fingerprint", "question_identity", "fp", "identity"]:
+        if c in df.columns:
+            fp_col = c
+            break
+            
+    q_text_col = None
+    for c in ["question_text", "question_body", "text"]:
+        if c in df.columns:
+            q_text_col = c
+            break
+            
+    sec_col = None
+    for c in ["section", "category", "module", "domain"]:
+        if c in df.columns:
+            sec_col = c
+            break
+            
+    marks_col = "marks" if "marks" in df.columns else ("mark" if "mark" in df.columns else None)
+    
+    # 2. Strict Question Identity check:
+    # A key without fingerprint, question text, or section cannot prove semantic identity to the active paper
+    if not fp_col and not q_text_col and not sec_col:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Answer key lacks question identity verification metadata. Uploaded file does not contain "
+                "a question fingerprint ('question_fingerprint'), question text ('question_text'), or section ('section') "
+                "to verify against the active Question Paper. To ensure answers correspond to the active question paper, "
+                "please download the batch-specific Answer Key template and enter your answers into it."
+            )
+        )
+        
+    qp_by_num = {q.question_number: q for q in questions if q.question_number is not None}
+    expected_q_nums = set(qp_by_num.keys())
+    
+    seen_q_nums = set()
+    errors = []
+    validated_updates = []
+    
+    for idx, row in df.iterrows():
+        row_num = idx + 2
+        raw_q = row.get(q_col)
+        if raw_q is None or pd.isna(raw_q) or str(raw_q).strip() == "":
+            errors.append(f"Row {row_num}: Missing question number.")
+            continue
+            
+        try:
+            q_int = int(raw_q)
+        except (ValueError, TypeError):
+            errors.append(f"Row {row_num}: Invalid question number '{raw_q}'. Must be an integer.")
+            continue
+            
+        if q_int in seen_q_nums:
+            errors.append(f"Row {row_num}: Duplicate question number {q_int} found in uploaded answer key.")
+            continue
+        seen_q_nums.add(q_int)
+        
+        q_obj = qp_by_num.get(q_int)
+        if not q_obj:
+            errors.append(f"Row {row_num}: Question number {q_int} does not exist in the active Question Paper.")
+            continue
+            
+        raw_ans = str(row.get(ans_col, "")).strip().upper() if ans_col and not pd.isna(row.get(ans_col)) else ""
+        if raw_ans not in ["A", "B", "C", "D"]:
+            errors.append(f"Row {row_num}: Invalid answer '{raw_ans}' for Question {q_int}. Must be A, B, C, or D.")
+            continue
+            
+        # Verify question identity / fingerprint
+        expected_fp = AssessmentScoringService.generate_question_fingerprint(
+            q_obj.question_number, q_obj.section, q_obj.topic, q_obj.question_text, q_obj.marks
+        )
+        if fp_col and not pd.isna(row.get(fp_col)):
+            file_fp = str(row.get(fp_col)).strip().upper()
+            if file_fp != expected_fp:
+                errors.append(
+                    f"Row {row_num}: Question {q_int} fingerprint mismatch ('{file_fp}' != '{expected_fp}'). "
+                    "This key belongs to a different question paper version."
+                )
+                continue
+        elif q_text_col and not pd.isna(row.get(q_text_col)):
+            file_text_norm = " ".join(str(row.get(q_text_col)).strip().lower().split())
+            qp_text_norm = " ".join((q_obj.question_text or "").strip().lower().split())
+            if file_text_norm and qp_text_norm and file_text_norm[:30] != qp_text_norm[:30]:
+                errors.append(f"Row {row_num}: Question {q_int} text does not match the active Question Paper.")
+                continue
+
+        # Verify section consistency
+        if sec_col and not pd.isna(row.get(sec_col)):
+            row_sec = str(row.get(sec_col)).strip().lower()
+            q_sec = str(q_obj.section or "").strip().lower()
+            if row_sec and q_sec and row_sec not in q_sec and q_sec not in row_sec:
+                errors.append(f"Row {row_num}: Question {q_int} section mismatch (Key: '{row.get(sec_col)}' vs Paper: '{q_obj.section}').")
+                continue
+
+        # Verify marks consistency
+        new_marks = q_obj.marks
+        if marks_col and not pd.isna(row.get(marks_col)):
+            try:
+                row_marks = float(row.get(marks_col))
+                if abs(row_marks - float(q_obj.marks or 1.0)) > 0.01:
+                    errors.append(f"Row {row_num}: Question {q_int} marks mismatch (Key: {row_marks} vs Paper: {q_obj.marks}).")
+                    continue
+                new_marks = row_marks
+            except (ValueError, TypeError):
+                errors.append(f"Row {row_num}: Non-numeric marks value '{row.get(marks_col)}'.")
+                continue
+
+        validated_updates.append((q_obj, raw_ans, new_marks))
+
+    # Coverage check: All questions from question paper must be covered exactly once
+    missing_q_nums = sorted(list(expected_q_nums - seen_q_nums))
+    if missing_q_nums:
+        errors.append(f"Answer key is incomplete. Missing {len(missing_q_nums)} question(s): {missing_q_nums[:10]}...")
+
+    if errors:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Answer key validation failed ({len(errors)} error{'s' if len(errors) > 1 else ''}): {'; '.join(errors[:5])}"
+        )
+
+    # 3. All checks passed: apply updates transactionally
+    filename = f"batch_{batch_id}_ak_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{file.filename}"
+    file_path = BATCH_FILES_DIR / filename
+    with open(file_path, "wb") as f:
+        f.write(contents)
+    batch.answer_key_path = str(file_path)
+
+    for q_obj, ans, m in validated_updates:
+        q_obj.correct_answer = ans
+        q_obj.marks = m
+
+    batch.is_answer_key_verified = True
+    
+    # Downstream invalidation: modifying the answer key invalidates prior evaluation results and marks reports as stale
+    batch.is_scored = False
+    batch.is_reports_generated = False
+    batch.is_approved = False
+    batch.is_published = False
+    batch.status = BatchStatus.DATA_UPLOADED
+
+    db.query(Report).filter(Report.batch_id == batch.id).update(
+        {Report.status: ReportStatus.UNDER_REVIEW},
+        synchronize_session=False
+    )
+    
+    db.commit()
+
+    AuditService.log(
+        db=db,
+        user=admin,
+        action="UPLOAD_ANSWER_KEY",
+        resource="assessment_batches",
+        resource_id=str(batch.id),
+        details={"matched_count": len(validated_updates), "total_questions": len(questions)}
+    )
+
+    wf_state = BatchWorkflowService.get_batch_workflow_state(batch, db)
+    return APIResponse(
+        success=True,
+        message=f"Answer key verified successfully. All {len(validated_updates)} questions bound and validated.",
+        data={
+            "batch_id": batch.id,
+            "total_batch_questions": len(questions),
+            "matched_count": len(validated_updates),
+            "missing_in_key_count": 0,
+            "missing_questions": [],
+            "invalid_answers_count": 0,
+            "section_mismatches_count": 0,
+            "workflow": wf_state
+        }
+    )
 
 @router.post("/batches/{batch_id}/responses/upload", response_model=APIResponse)
 @router.post("/batches/{batch_id}/responses/upload/", response_model=APIResponse)
@@ -1700,178 +1872,251 @@ async def upload_student_responses(
     batch = db.query(AssessmentBatch).filter(AssessmentBatch.id == batch_id).first()
     if not batch:
         raise HTTPException(status_code=404, detail="Batch not found")
-    
+        
+    contents = await file.read()
     filename = f"batch_{batch_id}_resp_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{file.filename}"
     file_path = BATCH_FILES_DIR / filename
-    
-    contents = await file.read()
     with open(file_path, "wb") as f:
         f.write(contents)
-    
     batch.response_file_path = str(file_path)
     db.commit()
+    
+    # 1. Enforce strict batch enrollment (NO fallback to college roster, NO auto-enrollment)
+    batch_students = db.query(Student).join(
+        BatchStudent, BatchStudent.student_id == Student.id
+    ).filter(BatchStudent.batch_id == batch.id).all()
+    if not batch_students:
+        raise HTTPException(
+            status_code=400,
+            detail=f"No students are enrolled in Batch '{batch.name or batch.id}'. Upload and validate Student Master before uploading student responses."
+        )
+    student_usn_map = {s.usn.strip().upper(): s for s in batch_students}
+    
+    # 2. Enforce verified question paper
+    questions = db.query(Question).filter(Question.batch_id == batch.id).order_by(Question.question_number).all()
+    if not questions or not batch.is_questions_verified:
+        raise HTTPException(
+            status_code=400,
+            detail="No verified questions found for this batch. Upload and verify Question Paper before uploading student responses."
+        )
+    q_num_map = {q.question_number: q for q in questions if q.question_number is not None}
+    expected_q_nums = set(q_num_map.keys())
     
     try:
         if file.filename.lower().endswith('.csv'):
             df = pd.read_csv(io.BytesIO(contents))
         else:
             df = pd.read_excel(io.BytesIO(contents))
-            
-        # 1. Match students from the college master
-        college_students = db.query(Student).filter(Student.college_id == batch.college_id).all()
-        if not college_students:
-            raise HTTPException(
-                status_code=400,
-                detail="No students registered for this college. Upload Student Master before uploading responses."
-            )
-            
-        student_usn_map = {s.usn.strip().upper(): s for s in college_students}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Failed to parse responses spreadsheet: {str(e)}")
         
-        # Batch questions
-        questions = db.query(Question).filter(Question.batch_id == batch.id).order_by(Question.question_number).all()
-        q_num_map = {q.question_number: q for q in questions if q.question_number}
-        if not q_num_map and questions:
-            q_num_map = {idx + 1: q for idx, q in enumerate(questions)}
-            
-        col_names = [str(c).strip() for c in df.columns]
-        usn_col = None
-        for c in col_names:
-            if c.lower() in ["usn", "student_usn", "roll_no", "student_code", "id"]:
-                usn_col = c
-                break
-        if not usn_col:
-            usn_col = col_names[0]
-            
-        matched_students = set()
-        unmatched_usns = []
-        seen_usns = set()
-        duplicate_usns = set()
-        parsed_responses_count = 0
+    col_names = [str(c).strip() for c in df.columns]
+    usn_col = None
+    for c in col_names:
+        if c.lower() in ["usn", "student_usn", "roll_no", "student_code", "id", "candidate_usn"]:
+            usn_col = c
+            break
+    if not usn_col:
+        usn_col = col_names[0]
         
-        # Delete previous responses for this batch
-        db.query(StudentResponse).filter(StudentResponse.batch_id == batch.id).delete()
+    # 3. Detect format and validate schema
+    is_long_format = any(c.lower() in ["question_id", "question_number", "q_no"] for c in col_names) and any(c.lower() in ["selected_answer", "answer", "response", "option"] for c in col_names)
+    
+    errors = []
+    seen_usns = set()
+    parsed_responses = []
+    
+    if is_long_format:
+        q_col = [c for c in col_names if c.lower() in ["question_id", "question_number", "q_no"]][0]
+        ans_col = [c for c in col_names if c.lower() in ["selected_answer", "answer", "response", "option"]][0]
+        seen_pairs = set()
         
-        # Determine if Wide format (USN, Q1, Q2...) or Long format (USN, Question_ID, Answer)
-        is_long_format = "question_id" in [c.lower() for c in col_names] or "question_number" in [c.lower() for c in col_names]
-        
-        if is_long_format:
-            q_col = [c for c in col_names if c.lower() in ["question_id", "question_number", "q_no"]][0]
-            ans_col = [c for c in col_names if c.lower() in ["selected_answer", "answer", "response"]][0]
+        for idx, row in df.iterrows():
+            row_num = idx + 2
+            raw_usn = row.get(usn_col)
+            if pd.isna(raw_usn) or str(raw_usn).strip() == "":
+                errors.append(f"Row {row_num}: Missing or blank USN.")
+                continue
+            clean_usn = str(raw_usn).strip().upper()
             
-            for _, row in df.iterrows():
-                raw_usn = str(row[usn_col]).strip().upper()
-                if raw_usn in seen_usns:
-                    duplicate_usns.add(raw_usn)
-                seen_usns.add(raw_usn)
-                
-                if raw_usn not in student_usn_map:
-                    unmatched_usns.append(raw_usn)
-                    continue
-                
-                st = student_usn_map[raw_usn]
-                matched_students.add(st.usn)
-                
-                try:
-                    q_no = int(row[q_col])
-                    q_obj = q_num_map.get(q_no)
-                    if q_obj:
-                        ans = str(row[ans_col]).strip().upper() if not pd.isna(row[ans_col]) else None
-                        if ans not in ["A", "B", "C", "D"]:
-                            ans = None
-                        
-                        is_corr = (ans == q_obj.correct_answer) if ans else False
-                        resp = StudentResponse(
-                            student_id=st.id,
-                            assessment_id=q_obj.assessment_id,
-                            batch_id=batch.id,
-                            question_id=q_obj.id,
-                            selected_answer=ans,
-                            is_correct=is_corr,
-                            marks_awarded=q_obj.marks if is_corr else 0.0
-                        )
-                        db.add(resp)
-                        parsed_responses_count += 1
-                except Exception:
-                    continue
-        else:
-            # Wide format: Columns like Q1, Q2, Q3... or Question 1, Question 2...
-            question_cols = []
-            for col in col_names:
-                clean = col.upper().replace("QUESTION", "Q").replace(" ", "").replace("_", "")
-                if clean.startswith("Q") and clean[1:].isdigit():
-                    question_cols.append((int(clean[1:]), col))
+            if clean_usn not in student_usn_map:
+                errors.append(f"Row {row_num}: Student USN '{clean_usn}' is not enrolled in Batch '{batch.name or batch.id}'.")
+                continue
+            seen_usns.add(clean_usn)
+            st = student_usn_map[clean_usn]
             
-            question_cols.sort(key=lambda x: x[0])
-            
-            for _, row in df.iterrows():
-                raw_usn = str(row[usn_col]).strip().upper()
-                if raw_usn in seen_usns:
-                    duplicate_usns.add(raw_usn)
-                seen_usns.add(raw_usn)
+            raw_q = row.get(q_col)
+            try:
+                q_no = int(raw_q)
+            except (ValueError, TypeError):
+                errors.append(f"Row {row_num}: Invalid question number '{raw_q}'.")
+                continue
                 
-                if raw_usn not in student_usn_map:
-                    unmatched_usns.append(raw_usn)
+            if q_no not in q_num_map:
+                errors.append(f"Row {row_num}: Question number {q_no} not found in Question Paper.")
+                continue
+                
+            pair = (clean_usn, q_no)
+            if pair in seen_pairs:
+                errors.append(f"Row {row_num}: Duplicate response entry for USN '{clean_usn}' and Question {q_no}.")
+                continue
+            seen_pairs.add(pair)
+            
+            q_obj = q_num_map[q_no]
+            raw_ans = row.get(ans_col)
+            if pd.isna(raw_ans) or str(raw_ans).strip() == "" or str(raw_ans).strip().lower() in ["nan", "none", "null"]:
+                ans = None
+            else:
+                ans = str(raw_ans).strip().upper()
+                if ans not in ["A", "B", "C", "D"]:
+                    errors.append(f"Row {row_num} (USN '{clean_usn}'): Invalid response option '{ans}' for question Q{q_no}. Must be A, B, C, D, or blank.")
                     continue
                     
-                st = student_usn_map[raw_usn]
-                matched_students.add(st.usn)
-                
-                for q_num, col_name in question_cols:
-                    q_obj = q_num_map.get(q_num)
-                    if q_obj:
-                        raw_ans = str(row[col_name]).strip().upper() if not pd.isna(row[col_name]) else None
-                        ans = raw_ans if raw_ans in ["A", "B", "C", "D"] else None
-                        
-                        is_corr = (ans == q_obj.correct_answer) if ans else False
-                        resp = StudentResponse(
-                            student_id=st.id,
-                            assessment_id=q_obj.assessment_id,
-                            batch_id=batch.id,
-                            question_id=q_obj.id,
-                            selected_answer=ans,
-                            is_correct=is_corr,
-                            marks_awarded=q_obj.marks if is_corr else 0.0
-                        )
-                        db.add(resp)
-                        parsed_responses_count += 1
-                        
-        if len(matched_students) == 0:
+            is_corr = (ans == q_obj.correct_answer) if (ans and q_obj.correct_answer) else False
+            marks_awarded = float(q_obj.marks or 1.0) if is_corr else 0.0
+            
+            parsed_responses.append(StudentResponse(
+                student_id=st.id,
+                assessment_id=q_obj.assessment_id,
+                batch_id=batch.id,
+                question_id=q_obj.id,
+                selected_answer=ans,
+                is_correct=is_corr,
+                marks_awarded=marks_awarded
+            ))
+    else:
+        # Wide format: Columns like Q1, Q2, Q3...
+        question_cols = []
+        for col in col_names:
+            clean = col.upper().replace("QUESTION", "Q").replace(" ", "").replace("_", "")
+            if clean.startswith("Q") and clean[1:].isdigit():
+                question_cols.append((int(clean[1:]), col))
+        question_cols.sort(key=lambda x: x[0])
+        
+        if not question_cols:
             raise HTTPException(
                 status_code=400,
-                detail=f"No matching student USNs found in uploaded responses file. Verified roster USNs: {list(student_usn_map.keys())[:5]}"
+                detail="Could not detect question columns (e.g., Q1, Q2, ... Q100) in uploaded responses spreadsheet."
             )
-
-        # Auto-link matched students to BatchStudent membership if not already present
-        for raw_u in matched_students:
-            st_obj = student_usn_map.get(raw_u)
-            if st_obj:
-                bs_exists = db.query(BatchStudent).filter(
-                    BatchStudent.batch_id == batch.id,
-                    BatchStudent.student_id == st_obj.id
-                ).first()
-                if not bs_exists:
-                    db.add(BatchStudent(batch_id=batch.id, student_id=st_obj.id, status="ACTIVE"))
-
-        batch.status = BatchStatus.DATA_UPLOADED
-        db.commit()
+            
+        file_q_nums = {q_no for q_no, _ in question_cols}
         
-        wf_state = BatchWorkflowService.get_batch_workflow_state(batch, db)
-        return APIResponse(
-            success=True,
-            message=f"Student responses uploaded successfully for {len(matched_students)} students ({parsed_responses_count} response records).",
-            data={
-                "batch_id": batch.id,
-                "matched_students_count": len(matched_students),
-                "unmatched_usns": list(set(unmatched_usns))[:10],
-                "duplicate_usns": list(duplicate_usns)[:10],
-                "total_responses_recorded": parsed_responses_count,
-                "workflow": wf_state
-            }
+        # Check for unexpected extra columns
+        extra_q_nums = sorted(list(file_q_nums - expected_q_nums))
+        if extra_q_nums:
+            errors.append(f"Unexpected question column(s) not in Question Paper: {['Q' + str(x) for x in extra_q_nums[:5]]}.")
+            
+        # Check for missing question columns
+        missing_q_cols = sorted(list(expected_q_nums - file_q_nums))
+        if missing_q_cols:
+            errors.append(f"Missing question column(s) required by Question Paper: {['Q' + str(x) for x in missing_q_cols[:5]]}.")
+            
+        for idx, row in df.iterrows():
+            row_num = idx + 2
+            raw_usn = row.get(usn_col)
+            if pd.isna(raw_usn) or str(raw_usn).strip() == "":
+                errors.append(f"Row {row_num}: Missing or blank USN.")
+                continue
+            clean_usn = str(raw_usn).strip().upper()
+            
+            if clean_usn in seen_usns:
+                errors.append(f"Row {row_num}: Duplicate student USN '{clean_usn}' found in uploaded file.")
+                continue
+            seen_usns.add(clean_usn)
+            
+            if clean_usn not in student_usn_map:
+                errors.append(f"Row {row_num}: Student USN '{clean_usn}' is not enrolled in Batch '{batch.name or batch.id}'.")
+                continue
+                
+            st = student_usn_map[clean_usn]
+            
+            for q_num, col_name in question_cols:
+                if q_num not in q_num_map:
+                    continue
+                q_obj = q_num_map[q_num]
+                raw_ans = row.get(col_name)
+                if pd.isna(raw_ans) or str(raw_ans).strip() == "" or str(raw_ans).strip().lower() in ["nan", "none", "null"]:
+                    ans = None  # Blank treated as unattempted
+                else:
+                    ans = str(raw_ans).strip().upper()
+                    if ans not in ["A", "B", "C", "D"]:
+                        errors.append(f"Row {row_num} (USN '{clean_usn}'): Invalid response option '{ans}' for Question Q{q_num}. Must be A, B, C, D, or blank.")
+                        continue
+                        
+                is_corr = (ans == q_obj.correct_answer) if (ans and q_obj.correct_answer) else False
+                marks_awarded = float(q_obj.marks or 1.0) if is_corr else 0.0
+                
+                parsed_responses.append(StudentResponse(
+                    student_id=st.id,
+                    assessment_id=q_obj.assessment_id,
+                    batch_id=batch.id,
+                    question_id=q_obj.id,
+                    selected_answer=ans,
+                    is_correct=is_corr,
+                    marks_awarded=marks_awarded
+                ))
+
+    # Reject if any errors detected before modifying database
+    if errors:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Student response validation failed ({len(errors)} error{'s' if len(errors) > 1 else ''}): {'; '.join(errors[:5])}"
         )
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Failed to parse responses file: {str(e)}")
+        
+    if len(seen_usns) == 0:
+        raise HTTPException(status_code=400, detail="Uploaded file contained 0 valid student response rows.")
+
+    # 4. Atomic write & Downstream Invalidation
+    
+    # Delete prior responses atomically within transaction
+    db.query(StudentResponse).filter(StudentResponse.batch_id == batch.id).delete()
+    db.bulk_save_objects(parsed_responses)
+    
+    # Downstream invalidation: re-uploading responses invalidates existing evaluation
+    batch.is_scored = False
+    batch.is_reports_generated = False
+    batch.is_approved = False
+    batch.is_published = False
+    batch.status = BatchStatus.DATA_UPLOADED
+    
+    db.query(Report).filter(Report.batch_id == batch.id).update(
+        {Report.status: ReportStatus.UNDER_REVIEW},
+        synchronize_session=False
+    )
+    
+    db.commit()
+    
+    enrolled_count = len(batch_students)
+    matched_count = len(seen_usns)
+    missing_count = max(0, enrolled_count - matched_count)
+    
+    AuditService.log(
+        db=db,
+        user=admin,
+        action="UPLOAD_STUDENT_RESPONSES",
+        resource="assessment_batches",
+        resource_id=str(batch.id),
+        details={
+            "enrolled_students": enrolled_count,
+            "matched_students": matched_count,
+            "missing_students": missing_count,
+            "total_responses": len(parsed_responses)
+        }
+    )
+    
+    wf_state = BatchWorkflowService.get_batch_workflow_state(batch, db)
+    return APIResponse(
+        success=True,
+        message=f"Student responses uploaded successfully for {matched_count} students ({missing_count} enrolled students have missing responses). Total {len(parsed_responses)} responses recorded.",
+        data={
+            "batch_id": batch.id,
+            "enrolled_students_count": enrolled_count,
+            "matched_students_count": matched_count,
+            "missing_students_count": missing_count,
+            "total_responses_recorded": len(parsed_responses),
+            "workflow": wf_state
+        }
+    )
 
 
 # ==============================================================================
@@ -1949,15 +2194,23 @@ async def evaluate_batch_responses(
         for r in responses:
             ass_groups.setdefault(r.assessment_id, []).append(r)
             
+        # Pre-group questions by assessment
+        ass_questions_map: Dict[int, List[Question]] = {}
+        for q in questions:
+            ass_questions_map.setdefault(q.assessment_id, []).append(q)
+
         for ass_id, resp_list in ass_groups.items():
-            tot_q = len(resp_list)
-            corr_q = sum(1 for r in resp_list if r.is_correct)
-            unatt_q = sum(1 for r in resp_list if not r.selected_answer)
-            incorr_q = tot_q - corr_q - unatt_q
-            score_achieved = sum(r.marks_awarded for r in resp_list)
-            max_possible = sum(q_map[r.question_id].marks for r in resp_list if r.question_id in q_map)
-            if max_possible == 0:
+            ass_qp_questions = ass_questions_map.get(ass_id, [])
+            tot_q = len(ass_qp_questions) if ass_qp_questions else len(resp_list)
+            max_possible = sum(float(q.marks or 1.0) for q in ass_qp_questions) if ass_qp_questions else sum(q_map[r.question_id].marks for r in resp_list if r.question_id in q_map)
+            if max_possible == 0.0:
                 max_possible = float(tot_q)
+                
+            corr_q = sum(1 for r in resp_list if r.is_correct)
+            score_achieved = sum(float(r.marks_awarded or 0.0) for r in resp_list)
+            attempted_unatt = sum(1 for r in resp_list if not r.selected_answer)
+            unatt_q = attempted_unatt + max(0, tot_q - len(resp_list))
+            incorr_q = max(0, tot_q - corr_q - unatt_q)
             pct = round((score_achieved / max_possible) * 100.0, 1) if max_possible > 0 else 0.0
             
             # Build section & topic breakdown
@@ -2229,9 +2482,11 @@ def _parse_psychometric_dataframe(df: pd.DataFrame, student_usn_map: Dict[str, S
     is_long_format = any("question" in c.lower() or "qid" in c.lower() for c in col_names) and any("response" in c.lower() or "option" in c.lower() or "selected" in c.lower() for c in col_names)
     
     parsed_records = []
+    parsed_records = []
     unmatched_usns = []
     duplicate_usns = set()
     seen_usns = set()
+    invalid_errors = []
     
     if len(matched_traits) >= 3:
         format_type = "TRAIT_MATRIX"
@@ -2248,24 +2503,40 @@ def _parse_psychometric_dataframe(df: pd.DataFrame, student_usn_map: Dict[str, S
                 continue
                 
             scores = {}
+            row_has_error = False
             for t in TRAITS_LIST:
+                matched_c = None
                 for c in col_names:
                     if c.lower() == t.lower():
-                        try:
-                            v = float(row[c])
-                            scores[t] = max(0.0, min(100.0, v))
-                        except Exception:
-                            scores[t] = 0.0
+                        matched_c = c
                         break
-                if t not in scores:
-                    scores[t] = 0.0
+                if matched_c is None or pd.isna(row[matched_c]):
+                    invalid_errors.append(f"Row {idx+2} (USN '{raw_usn}'): Missing score for trait '{t}'")
+                    row_has_error = True
+                    continue
+                val_str = str(row[matched_c]).strip()
+                if not val_str:
+                    invalid_errors.append(f"Row {idx+2} (USN '{raw_usn}'): Missing score for trait '{t}'")
+                    row_has_error = True
+                    continue
+                try:
+                    v = float(val_str)
+                    if v < 0.0 or v > 100.0:
+                        invalid_errors.append(f"Row {idx+2} (USN '{raw_usn}'): Score {v} for trait '{t}' is out of range [0, 100]")
+                        row_has_error = True
+                    else:
+                        scores[t] = round(v, 2)
+                except (ValueError, TypeError):
+                    invalid_errors.append(f"Row {idx+2} (USN '{raw_usn}'): Non-numeric score '{val_str}' for trait '{t}'")
+                    row_has_error = True
                     
-            parsed_records.append({
-                "student_id": student_usn_map[raw_usn].id,
-                "usn": raw_usn,
-                "format": "matrix",
-                "trait_scores": scores
-            })
+            if not row_has_error:
+                parsed_records.append({
+                    "student_id": student_usn_map[raw_usn].id,
+                    "usn": raw_usn,
+                    "format": "matrix",
+                    "trait_scores": scores
+                })
     elif is_long_format:
         format_type = "LONG_RAW"
         qid_col = next(c for c in col_names if "question" in c.lower() or "qid" in c.lower())
@@ -2322,6 +2593,7 @@ def _parse_psychometric_dataframe(df: pd.DataFrame, student_usn_map: Dict[str, S
         "matched_students_count": len(set(r["usn"] for r in parsed_records)),
         "unmatched_usns": list(set(unmatched_usns)),
         "duplicate_usns": list(duplicate_usns),
+        "invalid_errors": invalid_errors,
         "parsed_records": parsed_records
     }
 
@@ -2333,6 +2605,8 @@ async def upload_psychometric_file(
     batch_id: int,
     file: UploadFile = File(...),
     auto_score: bool = Query(True, description="Automatically compute trait scores upon import"),
+    replace_existing: Optional[str] = Form(None),
+    replace_existing_query: Optional[str] = Query(None, alias="replace_existing"),
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin)
 ):
@@ -2340,13 +2614,12 @@ async def upload_psychometric_file(
     if not batch:
         raise HTTPException(status_code=404, detail="Batch not found")
         
+    # Strictly enforce batch enrollment: No college fallback!
     batch_students = db.query(Student).join(
         BatchStudent, BatchStudent.student_id == Student.id
     ).filter(BatchStudent.batch_id == batch.id).all()
     if not batch_students:
-        batch_students = db.query(Student).filter(Student.college_id == batch.college_id).all()
-    if not batch_students:
-        raise HTTPException(status_code=409, detail="No students found in this assessment batch.")
+        raise HTTPException(status_code=409, detail="No students are enrolled in this assessment batch.")
         
     student_usn_map = {s.usn.strip().upper(): s for s in batch_students}
     
@@ -2371,11 +2644,42 @@ async def upload_psychometric_file(
     format_type = parsed_info["format_type"]
     records = parsed_info["parsed_records"]
     
+    if parsed_info["unmatched_usns"]:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unenrolled student USNs found in file not enrolled in Batch {batch.id}: {', '.join(sorted(parsed_info['unmatched_usns'])[:5])}. Only students enrolled in this batch are accepted."
+        )
+
+    if parsed_info["duplicate_usns"]:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Duplicate student USNs found in file: {', '.join(sorted(parsed_info['duplicate_usns'])[:5])}."
+        )
+
+    if parsed_info.get("invalid_errors"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid psychometric data in file: {'; '.join(parsed_info['invalid_errors'][:5])}."
+        )
+    
     if len(records) == 0:
         raise HTTPException(
             status_code=400,
             detail=f"No matching student USNs found in file. Total rows: {parsed_info['total_rows']}, unmatched: {len(parsed_info['unmatched_usns'])}"
         )
+        
+    # Check overwrite confirmation
+    is_replace = (str(replace_existing).lower() in ("true", "1", "yes")) or (str(replace_existing_query).lower() in ("true", "1", "yes"))
+    existing_results = db.query(PsychometricResult).filter(PsychometricResult.batch_id == batch.id).count()
+    if existing_results > 0:
+        if not is_replace:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Psychometric data already exists for {existing_results} students in batch {batch.id}. Explicit confirmation (replace_existing=true) is required to overwrite existing records."
+            )
+        else:
+            db.query(PsychometricResult).filter(PsychometricResult.batch_id == batch.id).delete()
+            db.query(PsychometricResponse).filter(PsychometricResponse.batch_id == batch.id).delete()
         
     processed_count = 0
     
@@ -2411,7 +2715,6 @@ async def upload_psychometric_file(
             )
             processed_count += 1
     else: # LONG_RAW
-        # Group by student_id
         student_groups: Dict[int, List[Dict[str, Any]]] = {}
         for rec in records:
             student_groups.setdefault(rec["student_id"], []).append(rec)
@@ -2449,6 +2752,7 @@ async def upload_psychometric_file(
             "batch_id": batch.id,
             "format_type": format_type,
             "processed_count": processed_count,
+            "imported_count": processed_count,
             "matched_students_count": parsed_info["matched_students_count"],
             "unmatched_usns": parsed_info["unmatched_usns"][:10],
             "duplicate_usns": parsed_info["duplicate_usns"][:10],

@@ -271,6 +271,10 @@ export const TPOStudentsPage: React.FC = () => {
   };
 
   const hasValidatedRiasecData = students.some((st: any) => Boolean(st.riasec_score || st.riasec_code || st.riasec));
+  const dynamicTechMax = students.find((s: any) => s.technical_max && s.technical_max > 0)?.technical_max || 20;
+  const dynamicVerbMax = students.find((s: any) => s.verbal_max && s.verbal_max > 0)?.verbal_max || 20;
+  const dynamicAptMax = students.find((s: any) => s.aptitude_max && s.aptitude_max > 0)?.aptitude_max || 20;
+  const dynamicOverallMax = students.find((s: any) => s.overall_max && s.overall_max > 0)?.overall_max || (dynamicTechMax + dynamicVerbMax + dynamicAptMax);
 
   return (
     <div className="space-y-6">
@@ -433,8 +437,8 @@ export const TPOStudentsPage: React.FC = () => {
             >
               <option value="name-asc">Sort: Name (A → Z)</option>
               <option value="name-desc">Sort: Name (Z → A)</option>
-              <option value="overall_score-desc">Sort: Highest Marks First (60 → 0)</option>
-              <option value="overall_score-asc">Sort: Lowest Marks First (0 → 60)</option>
+              <option value="overall_score-desc">Sort: Highest Marks First ({dynamicOverallMax} → 0)</option>
+              <option value="overall_score-asc">Sort: Lowest Marks First (0 → {dynamicOverallMax})</option>
               <option value="usn-asc">Sort: USN (Ascending)</option>
               <option value="technical_score-desc">Sort: Highest Tech Marks First</option>
               <option value="verbal_score-desc">Sort: Highest Verbal Marks First</option>
@@ -525,7 +529,7 @@ export const TPOStudentsPage: React.FC = () => {
                     className="py-3.5 px-3 text-center cursor-pointer hover:bg-slate-100 group transition-colors"
                   >
                     <div className="flex items-center justify-center gap-1">
-                      <span>Tech (20)</span>
+                      <span>Tech ({dynamicTechMax})</span>
                       {renderSortIcon('technical_score')}
                     </div>
                   </th>
@@ -535,7 +539,7 @@ export const TPOStudentsPage: React.FC = () => {
                     className="py-3.5 px-3 text-center cursor-pointer hover:bg-slate-100 group transition-colors"
                   >
                     <div className="flex items-center justify-center gap-1">
-                      <span>Verb (20)</span>
+                      <span>Verb ({dynamicVerbMax})</span>
                       {renderSortIcon('verbal_score')}
                     </div>
                   </th>
@@ -545,7 +549,7 @@ export const TPOStudentsPage: React.FC = () => {
                     className="py-3.5 px-3 text-center cursor-pointer hover:bg-slate-100 group transition-colors"
                   >
                     <div className="flex items-center justify-center gap-1">
-                      <span>Apt (20)</span>
+                      <span>Apt ({dynamicAptMax})</span>
                       {renderSortIcon('aptitude_score')}
                     </div>
                   </th>
@@ -556,7 +560,7 @@ export const TPOStudentsPage: React.FC = () => {
                     className="py-3.5 px-3 text-center cursor-pointer hover:bg-slate-100 group transition-colors"
                   >
                     <div className="flex items-center justify-center gap-1">
-                      <span>Overall (60)</span>
+                      <span>Overall ({dynamicOverallMax})</span>
                       {renderSortIcon('overall_score')}
                     </div>
                   </th>

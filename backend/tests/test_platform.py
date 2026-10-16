@@ -427,6 +427,19 @@ def test_30_create_and_list_college_batches(db_session):
     assert batch_data["batch_code"] == "TEST-BATCH-2026"
     assert batch_data["status"] == "DRAFT"
 
+    # Enroll students into TEST-BATCH-2026
+    stu_csv = (
+        "usn,student_name,email,branch,semester,section\n"
+        "1AB23CS001,Student 1,student1@col001.edu,CSE,6,A\n"
+        "1AB23CS002,Student 2,student2@col001.edu,CSE,6,A\n"
+        "1AB23IS015,Student 3,student3@col001.edu,ISE,6,A\n"
+    ).encode("utf-8")
+    client.post(
+        f"/api/v1/batches/{batch_data['id']}/students/import",
+        files={"file": ("stu.csv", io.BytesIO(stu_csv), "text/csv")},
+        headers=headers
+    )
+
     # List batches for college
     list_res = client.get(f"/api/v1/colleges/{col.id}/batches", headers=headers)
     assert list_res.status_code == 200
@@ -486,7 +499,7 @@ def test_33_upload_student_responses_and_evaluate(db_session):
     batch_id = [b["id"] for b in batches if b["batch_code"] == "TEST-BATCH-2026"][0]
 
     # Upload Answer Key
-    ak_csv = "question_number,correct_answer\n1,B\n2,A\n3,B\n".encode("utf-8")
+    ak_csv = "section,question_number,correct_answer\nData Structures,1,B\nGrammar,2,A\nQuant,3,B\n".encode("utf-8")
     files_ak = {"file": ("test_ak.csv", io.BytesIO(ak_csv), "text/csv")}
     ak_res = client.post(f"/api/v1/batches/{batch_id}/answer-key/upload", files=files_ak, headers=headers)
     assert ak_res.status_code == 200
@@ -525,7 +538,7 @@ def test_34_batch_ai_analysis_and_report_generation(db_session):
         "1AB23IS015,75,70,80,78,82,72,76,74,78,85,60,75,80\n"
     ).encode("utf-8")
     files = {"file": ("psy.csv", io.BytesIO(psy_csv), "text/csv")}
-    psy_res = client.post(f"/api/v1/batches/{batch_id}/psychometric/upload", files=files, headers=headers)
+    psy_res = client.post(f"/api/v1/batches/{batch_id}/psychometric/upload?replace_existing=true", files=files, headers=headers)
     assert psy_res.status_code == 200
 
     # 1. Verify that when unconfigured, AI analysis is blocked with 503
@@ -670,6 +683,14 @@ def test_38_complete_30_step_e2e_scenario(db_session):
     assert batch_res.status_code == 200
     e2e_batch_id = batch_res.json()["data"]["id"]
 
+    # Enroll the 10 students into the batch
+    import_res = client.post(
+        f"/api/v1/batches/{e2e_batch_id}/students/import",
+        files={"file": ("students.csv", io.BytesIO(student_csv.encode("utf-8")), "text/csv")},
+        headers=admin_headers
+    )
+    assert import_res.status_code == 200
+
     # Steps 5-13: Upload Questions (Technical, Verbal, Aptitude)
     qp_csv = (
         "category,section,topic,question_text,option_a,option_b,option_c,option_d,correct_answer,marks\n"
@@ -684,7 +705,7 @@ def test_38_complete_30_step_e2e_scenario(db_session):
     assert upload_qp.json()["data"]["total_questions"] == 4
 
     # Upload Answer Key
-    ak_csv = "question_number,correct_answer\n1,B\n2,B\n3,B\n4,B\n".encode("utf-8")
+    ak_csv = "section,question_number,correct_answer\nPython,1,B\nSQL,2,B\nVocabulary,3,B\nLogical,4,B\n".encode("utf-8")
     ak_file = {"file": ("e2e_ak.csv", io.BytesIO(ak_csv), "text/csv")}
     upload_ak = client.post(f"/api/v1/batches/{e2e_batch_id}/answer-key/upload", files=ak_file, headers=admin_headers)
     assert upload_ak.status_code == 200
@@ -901,7 +922,7 @@ def test_40_evaluation_prerequisites_guards(db_session):
     assert "Answer key is not verified" in eval_res2.json()["detail"]
 
     # Upload Answer Key
-    ak_csv = "question_number,correct_answer\n1,A\n".encode("utf-8")
+    ak_csv = "section,question_number,correct_answer\nCoding,1,A\n".encode("utf-8")
     client.post(f"/api/v1/batches/{batch_id}/answer-key/upload", files={"file": ("ak.csv", io.BytesIO(ak_csv), "text/csv")}, headers=headers)
 
     # 3. Missing Responses -> 409

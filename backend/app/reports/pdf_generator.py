@@ -85,7 +85,9 @@ def generate_student_pdf_report(
     ai_synthesis = ai_synthesis or kwargs.get("ai_data", {})
     output_path = output_path or kwargs.get("output_file", "report.pdf")
 
-    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    dir_name = os.path.dirname(output_path)
+    if dir_name:
+        os.makedirs(dir_name, exist_ok=True)
     doc = SimpleDocTemplate(
         output_path,
         pagesize=letter,
@@ -214,8 +216,10 @@ def generate_student_pdf_report(
             return float(val)
         sec = scores_data.get(key_sec)
         if isinstance(sec, dict):
-            return float(sec.get("max_score", 20.0))
-        return 20.0
+            m = sec.get("max_score", sec.get("max"))
+            if m is not None:
+                return float(m)
+        return 0.0
 
     tech_pct = extract_pct("technical")
     verbal_pct = extract_pct("verbal")
@@ -231,7 +235,14 @@ def generate_student_pdf_report(
     apt_max = extract_max("aptitude_max", "aptitude")
 
     raw_overall = scores_data.get("overall_percentage", scores_data.get("overall", 0.0))
-    overall_score = float(raw_overall if isinstance(raw_overall, (int, float)) else (tech_pct + verbal_pct + apt_pct) / 3.0)
+    if isinstance(raw_overall, dict):
+        raw_overall = raw_overall.get("percentage")
+    if raw_overall is not None and isinstance(raw_overall, (int, float)) and raw_overall > 0:
+        overall_score = float(raw_overall)
+    else:
+        tot_max = tech_max + verb_max + apt_max
+        tot_obt = tech_obt + verb_obt + apt_obt
+        overall_score = round((tot_obt / tot_max * 100.0), 1) if tot_max > 0 else 0.0
 
     profile_data = [
         [

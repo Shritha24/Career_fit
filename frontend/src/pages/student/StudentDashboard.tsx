@@ -91,8 +91,8 @@ export const StudentDashboard: React.FC = () => {
 
   // Helper safe score extractors
   const getPct = (val: any) => (typeof val === 'object' && val !== null ? Number(val.percentage ?? 0) : Number(val ?? 0));
-  const getObt = (val: any) => (typeof val === 'object' && val !== null ? Number(val.obtained ?? 0) : Number(val ?? 0));
-  const getMax = (val: any) => (typeof val === 'object' && val !== null ? Number(val.max ?? 20) : 20);
+  const getObt = (val: any) => (typeof val === 'object' && val !== null ? Number(val.obtained ?? val.score ?? 0) : Number(val ?? 0));
+  const getMax = (val: any) => (typeof val === 'object' && val !== null ? Number(val.max ?? val.max_score ?? 0) : Number(val ?? 0));
 
   const techPct = getPct(data?.scores?.technical);
   const techObt = getObt(data?.scores?.technical);

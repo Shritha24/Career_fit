@@ -196,12 +196,36 @@ class PsychometricImportService:
         if not batch:
             raise HTTPException(status_code=404, detail="Batch not found")
 
-        # Fetch enrolled students in batch
+        # Fetch enrolled students in batch strictly (no fallback to college roster)
         batch_students = db.query(Student).join(
             BatchStudent, BatchStudent.student_id == Student.id
         ).filter(BatchStudent.batch_id == batch_id).all()
         if not batch_students:
-            batch_students = db.query(Student).filter(Student.college_id == batch.college_id).all()
+            return {
+                "batch_id": batch_id,
+                "batch_name": batch.name,
+                "college_name": batch.college.name if batch.college else "",
+                "sheet_names": sheet_names,
+                "detected_columns": [str(c).strip() for c in df.columns],
+                "mapped_columns": {},
+                "missing_columns": [],
+                "total_rows": len(df),
+                "valid_count": 0,
+                "invalid_count": len(df),
+                "duplicate_count": 0,
+                "unmatched_count": len(df),
+                "missing_usn_count": 0,
+                "existing_count": 0,
+                "error": f"No students are enrolled in Batch '{batch.name or batch.id}'. Enforce Student Master enrollment before importing psychometric responses.",
+                "valid_rows": [],
+                "invalid_rows": [{
+                    "row_number": 1,
+                    "usn": "N/A",
+                    "student_name": "N/A",
+                    "reason": f"No students are enrolled in Batch '{batch.name or batch.id}'."
+                }],
+                "preview_rows": df.head(10).fillna("").to_dict(orient="records")
+            }
         
         student_usn_map = {s.usn.strip().upper(): s for s in batch_students}
 
@@ -409,6 +433,21 @@ class PsychometricImportService:
             sheet_names=sheet_names,
             column_mapping=column_mapping
         )
+
+        if validation.get("error"):
+            raise HTTPException(
+                status_code=400,
+                detail=validation["error"]
+            )
+
+        invalid_count = validation.get("invalid_count", 0)
+        if invalid_count > 0:
+            first_err = validation["invalid_rows"][0] if validation.get("invalid_rows") else {}
+            first_err_desc = f"Row {first_err.get('row_number', 'N/A')} (USN: '{first_err.get('usn', '')}'): {first_err.get('reason', 'Validation error')}"
+            raise HTTPException(
+                status_code=400,
+                detail=f"Psychometric import rejected: file contains {invalid_count} invalid rows out of {validation['total_rows']}. Sample failure: {first_err_desc}. All records must be strictly valid before importing."
+            )
 
         valid_rows = validation["valid_rows"]
         existing_count = validation["existing_count"]

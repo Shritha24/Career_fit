@@ -190,11 +190,11 @@ def test_complete_production_golden_e2e(client: TestClient):
     # STEP 7: UPLOAD ANSWER KEY
     # =========================================================================
     ak_csv = (
-        "question_number,correct_answer\n"
-        "1,B\n"
-        "2,B\n"
-        "3,B\n"
-        "4,B\n"
+        "section,question_number,correct_answer\n"
+        "Technical,1,B\n"
+        "Technical,2,B\n"
+        "Verbal,3,B\n"
+        "Aptitude,4,B\n"
     )
     ak_res = client.post(
         f"/api/v1/batches/{batch_id}/answer-key/upload",
@@ -227,9 +227,9 @@ def test_complete_production_golden_e2e(client: TestClient):
     # =========================================================================
     # STEP 9: PSYCHOMETRIC UPLOAD & 13-TRAIT DETERMINISTIC CALCULATION
     # =========================================================================
-    psy_rows = ["usn,emotional_stability,extraversion,openness,agreeableness,conscientiousness,leadership,adaptability,problem_solving,teamwork,resilience,curiosity,communication,stress_tolerance"]
+    psy_rows = ["usn,Communication,Leadership,Teamwork,Problem Solving,Analytical Thinking,Decision Making,Adaptability,Creativity,Time Management,Learning Orientation,Risk Orientation,Work Style,Workplace Behaviour"]
     for s in students_in_batch:
-        psy_rows.append(f"{s.usn},85,78,92,80,88,82,90,95,84,86,91,79,88")
+        psy_rows.append(f"{s.usn},85,80,90,88,92,75,82,78,84,95,65,80,86")
     psy_csv = "\n".join(psy_rows)
 
     psy_res = client.post(

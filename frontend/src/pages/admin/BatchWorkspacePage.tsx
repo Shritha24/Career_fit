@@ -328,6 +328,19 @@ export const BatchWorkspacePage: React.FC = () => {
     }
   };
 
+  const downloadBatchAnswerKeyTemplate = async (format: 'xlsx' | 'csv' = 'xlsx') => {
+    try {
+      await downloadAuthenticatedFile(
+        `/batches/${batchId}/answer-key/template?format=${format}`,
+        `batch_${batch?.batch_code || batchId}_answer_key_template.${format}`
+      );
+    } catch (err: any) {
+      console.error('Download batch answer key template failed:', err);
+      // Fallback to static template if questions not yet uploaded
+      await downloadTemplateFile(`answer_key_template.${format}`);
+    }
+  };
+
   const exportStudentCredentials = async () => {
     try {
       await downloadAuthenticatedFile(`/batches/${batchId}/students/credentials/export`, `Student_Credentials_${batch?.batch_code || 'BATCH'}.csv`);
@@ -1736,14 +1749,14 @@ export const BatchWorkspacePage: React.FC = () => {
                 <div className="flex flex-wrap gap-1.5 mb-3">
                   <button
                     type="button"
-                    onClick={() => downloadTemplateFile('answer_key_template.xlsx')}
+                    onClick={() => downloadBatchAnswerKeyTemplate('xlsx')}
                     className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
                   >
                     <Download className="w-3 h-3 text-purple-600" /> Download Template (.xlsx)
                   </button>
                   <button
                     type="button"
-                    onClick={() => downloadTemplateFile('answer_key_template.csv')}
+                    onClick={() => downloadBatchAnswerKeyTemplate('csv')}
                     className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors inline-flex items-center gap-1"
                   >
                     <Download className="w-3 h-3 text-purple-600" /> Download Template (.csv)

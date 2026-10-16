@@ -13,6 +13,24 @@ class AssessmentScoringService:
     4. Deterministic formatting: e.g. "58.3% (35/60)".
     """
 
+    @staticmethod
+    def generate_question_fingerprint(q_num: Any, section: str, topic: str, text: str, marks: Any) -> str:
+        """
+        Deterministic 12-char uppercase SHA-256 fingerprint binding a question to its content.
+        Formula: sha256(q_num:sec:topic:text:marks)[:12].upper()
+        """
+        import hashlib
+        norm_num = str(q_num or "").strip()
+        norm_text = " ".join((text or "").lower().split())
+        norm_sec = (section or "").strip().lower()
+        norm_top = (topic or "").strip().lower()
+        try:
+            norm_marks = f"{float(marks):.1f}"
+        except (ValueError, TypeError):
+            norm_marks = "1.0"
+        payload = f"{norm_num}:{norm_sec}:{norm_top}:{norm_text}:{norm_marks}"
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12].upper()
+
     @classmethod
     def get_student_batch_scores(
         cls,
@@ -52,9 +70,9 @@ class AssessmentScoringService:
         for r in results:
             cat = r.assessment.category if r.assessment else None
             marks = float(r.score or 0.0)
-            m_max = float(r.max_score or (r.assessment.total_marks if r.assessment else 20.0))
+            m_max = float(r.max_score or (r.assessment.total_marks if r.assessment else 0.0))
             if m_max == 0.0:
-                m_max = float(r.total_questions or 20.0)
+                m_max = float(r.total_questions or 0.0)
 
             c_count = int(r.correct_count or 0)
             inc_count = int(r.incorrect_count or 0)
@@ -105,7 +123,7 @@ class AssessmentScoringService:
                     "correct": c_count, "incorrect": inc_count, "unattempted": un_count
                 }
 
-        # Check if question paper has true topic-level metadata
+        # Authoritative category maxima from batch questions if batch_id is provided
         has_topic_metadata = False
         if batch_id:
             questions = db.query(Question).filter(Question.batch_id == batch_id).all()
@@ -113,6 +131,17 @@ class AssessmentScoringService:
                 distinct_topics = {q.topic.strip() for q in questions if q.topic and q.topic.strip() not in ["", "General", "Core", "Technical", "Verbal", "Aptitude"]}
                 if len(distinct_topics) >= 2:
                     has_topic_metadata = True
+
+                qp_tech = sum(float(q.marks or 1.0) for q in questions if (q.assessment and q.assessment.category == AssessmentCategory.TECHNICAL) or ('tech' in (q.section or '').lower()))
+                qp_verb = sum(float(q.marks or 1.0) for q in questions if (q.assessment and q.assessment.category == AssessmentCategory.VERBAL) or ('verb' in (q.section or '').lower() or 'comm' in (q.section or '').lower()))
+                qp_apt = sum(float(q.marks or 1.0) for q in questions if (q.assessment and q.assessment.category == AssessmentCategory.APTITUDE) or ('apt' in (q.section or '').lower() or 'logic' in (q.section or '').lower() or 'quant' in (q.section or '').lower()))
+                
+                if qp_tech > 0:
+                    tech_max = qp_tech
+                if qp_verb > 0:
+                    verbal_max = qp_verb
+                if qp_apt > 0:
+                    apt_max = qp_apt
         elif all_topics:
             distinct_topics = {k for k in all_topics.keys() if k not in ["General", "Core", "Technical", "Verbal", "Aptitude"]}
             if len(distinct_topics) >= 2:
@@ -126,13 +155,9 @@ class AssessmentScoringService:
 
         overall_marks = tech_marks + verbal_marks + apt_marks
         overall_max = tech_max + verbal_max + apt_max
-        if overall_max == 0.0:
-            overall_max = 60.0
-            overall_pct = round((tech_pct + verbal_pct + apt_pct) / 3.0, 1) if (tech_pct or verbal_pct or apt_pct) else 0.0
-        else:
-            overall_pct = round((overall_marks / overall_max * 100.0), 1)
+        overall_pct = round((overall_marks / overall_max * 100.0), 1) if overall_max > 0 else 0.0
 
-        formatted_overall = f"{overall_pct:.1f}% ({int(overall_marks) if overall_marks.is_integer() else overall_marks:.1f}/{int(overall_max)})"
+        formatted_overall = f"{overall_pct:.1f}% ({int(overall_marks) if overall_marks.is_integer() else overall_marks:.1f}/{int(overall_max) if overall_max.is_integer() else overall_max:.1f})"
 
         return {
             "student_id": student_id,
@@ -152,37 +177,37 @@ class AssessmentScoringService:
             "technical": {
                 "obtained": tech_marks,
                 "score": tech_marks,
-                "max": tech_max or 20.0,
-                "max_score": tech_max or 20.0,
+                "max": tech_max,
+                "max_score": tech_max,
                 "percentage": tech_pct,
                 "correct_count": tech_correct,
                 "incorrect_count": tech_incorrect,
                 "unattempted_count": tech_unattempted,
-                "formatted": f"{tech_pct:.1f}% ({int(tech_marks)}/{int(tech_max or 20)})",
+                "formatted": f"{tech_pct:.1f}% ({int(tech_marks) if tech_marks.is_integer() else tech_marks:.1f}/{int(tech_max) if tech_max.is_integer() else tech_max:.1f})",
                 "topics": tech_topics
             },
             "verbal": {
                 "obtained": verbal_marks,
                 "score": verbal_marks,
-                "max": verbal_max or 20.0,
-                "max_score": verbal_max or 20.0,
+                "max": verbal_max,
+                "max_score": verbal_max,
                 "percentage": verbal_pct,
                 "correct_count": verbal_correct,
                 "incorrect_count": verbal_incorrect,
                 "unattempted_count": verbal_unattempted,
-                "formatted": f"{verbal_pct:.1f}% ({int(verbal_marks)}/{int(verbal_max or 20)})",
+                "formatted": f"{verbal_pct:.1f}% ({int(verbal_marks) if verbal_marks.is_integer() else verbal_marks:.1f}/{int(verbal_max) if verbal_max.is_integer() else verbal_max:.1f})",
                 "topics": verbal_topics
             },
             "aptitude": {
                 "obtained": apt_marks,
                 "score": apt_marks,
-                "max": apt_max or 20.0,
-                "max_score": apt_max or 20.0,
+                "max": apt_max,
+                "max_score": apt_max,
                 "percentage": apt_pct,
                 "correct_count": apt_correct,
                 "incorrect_count": apt_incorrect,
                 "unattempted_count": apt_unattempted,
-                "formatted": f"{apt_pct:.1f}% ({int(apt_marks)}/{int(apt_max or 20)})",
+                "formatted": f"{apt_pct:.1f}% ({int(apt_marks) if apt_marks.is_integer() else apt_marks:.1f}/{int(apt_max) if apt_max.is_integer() else apt_max:.1f})",
                 "topics": apt_topics
             },
             "has_topic_metadata": has_topic_metadata,

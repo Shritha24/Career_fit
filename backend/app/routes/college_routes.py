@@ -24,6 +24,7 @@ from backend.app.auth.security import (
     get_current_user, require_admin, require_tpo, verify_college_access, hash_password
 )
 from backend.app.services.audit_service import AuditService
+from backend.app.services.assessment_scoring_service import AssessmentScoringService
 
 router = APIRouter(prefix="/colleges", tags=["Colleges & TPO Management"])
 
@@ -676,28 +677,19 @@ def fetch_student_directory_records(
         ca = q_ca.first()
         rep = q_rep.first()
 
-        tech_obt, tech_max = 0.0, 20.0
-        verb_obt, verb_max = 0.0, 20.0
-        apt_obt, apt_max = 0.0, 20.0
-
-        for r in results:
-            cat = r.assessment.category if r.assessment else None
-            score_val = float(r.score or 0.0)
-            max_val = float(r.assessment.total_marks if (r.assessment and r.assessment.total_marks) else (r.max_score or r.total_questions or 20.0))
-            if cat == AssessmentCategory.TECHNICAL:
-                tech_obt, tech_max = score_val, max_val
-            elif cat == AssessmentCategory.VERBAL:
-                verb_obt, verb_max = score_val, max_val
-            elif cat == AssessmentCategory.APTITUDE:
-                apt_obt, apt_max = score_val, max_val
-
-        tech_pct = round((tech_obt / tech_max) * 100.0, 1) if tech_max > 0 else 0.0
-        verb_pct = round((verb_obt / verb_max) * 100.0, 1) if verb_max > 0 else 0.0
-        apt_pct = round((apt_obt / apt_max) * 100.0, 1) if apt_max > 0 else 0.0
-
-        tot_obt = tech_obt + verb_obt + apt_obt
-        tot_max = tech_max + verb_max + apt_max
-        tot_pct = round((tot_obt / tot_max) * 100.0, 1) if tot_max > 0 else 0.0
+        scores = AssessmentScoringService.get_student_batch_scores(db=db, student_id=st.id, batch_id=curr_batch_id)
+        tech_obt = scores["technical"]["score"]
+        tech_max = scores["technical"]["max"]
+        tech_pct = scores["technical"]["percentage"]
+        verb_obt = scores["verbal"]["score"]
+        verb_max = scores["verbal"]["max"]
+        verb_pct = scores["verbal"]["percentage"]
+        apt_obt = scores["aptitude"]["score"]
+        apt_max = scores["aptitude"]["max"]
+        apt_pct = scores["aptitude"]["percentage"]
+        tot_obt = scores["overall"]["score"]
+        tot_max = scores["overall"]["max"]
+        tot_pct = scores["overall"]["percentage"]
 
         ass_status = "COMPLETED" if len(results) > 0 else "PENDING"
         psy_status = "COMPLETED" if (psy and psy.trait_scores) else "PENDING"
