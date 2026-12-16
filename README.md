@@ -1,4 +1,4 @@
-# Genesis — Student Career Intelligence Platform
+# Genesis — Student Career Intelligence Platform for Students and 
 
 > **"Understand. Assess. Accelerate."**
 > A Data-Driven Post-Examination Assessment, Psychometric Analysis & Career Intelligence Platform connecting Colleges, Students, Operations, and AI-Powered Career Advisory.
