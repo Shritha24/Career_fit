@@ -126,6 +126,10 @@ export const BatchWorkspacePage: React.FC = () => {
 
   useEffect(() => {
     if (!batchId) return;
+
+    // Skip background refresh if a file is currently staged for upload to prevent UI state resets
+    if (qpFile || akFile || respFile || importFile || psychometricFile) return;
+
     const interval = setInterval(() => {
       const activeStatus = processingStatus?.active_job?.status;
       if (activeStatus === 'PROCESSING' || activeStatus === 'QUEUED' || aiAnalyzing) {
@@ -135,7 +139,7 @@ export const BatchWorkspacePage: React.FC = () => {
       }
     }, 2500);
     return () => clearInterval(interval);
-  }, [batchId, processingStatus?.active_job?.status, aiAnalyzing]);
+  }, [batchId, processingStatus?.active_job?.status, aiAnalyzing, qpFile, akFile, respFile, importFile, psychometricFile]);
 
   const fetchBatchDetails = async () => {
     try {
@@ -468,53 +472,103 @@ export const BatchWorkspacePage: React.FC = () => {
 
   // Upload Handlers
   const handleUploadQP = async () => {
-    if (!qpFile) return;
+    console.log('=== UPLOAD QP BUTTON CLICKED ===');
+    console.log('File input element:', document.querySelector('input[type="file"]'));
+    console.log('qpFile state:', qpFile);
+    console.log('batchId from URL:', batchId);
+    console.log('URL pathname:', window.location.pathname);
+
+    if (!qpFile) {
+      console.error('No QP file selected - file input may not have a file');
+      // Try to read file input directly
+      const fileInput = document.querySelector('input[type="file"]');
+      if (fileInput && fileInput.files && fileInput.files.length > 0) {
+        console.log('File input has file:', fileInput.files[0]?.name || 'unknown name');
+      } else {
+        console.log('No file detected in input element');
+      }
+      return;
+    }
     setUploadingQp(true);
     setBannerMsg(null);
     try {
       const formData = new FormData();
       formData.append('file', qpFile);
+      console.log('Sending POST request to:', `/batches/${batchId}/question-paper/upload`);
+      console.log('Full request URL:', `/api/v1/batches/${batchId}/question-paper/upload`);
       const res = await api.post(`/batches/${batchId}/question-paper/upload`, formData);
+      console.log('Upload response:', res);
       if (res.data.success) {
         setBannerMsg({ type: 'success', text: res.data.message });
         setQpFile(null);
         await Promise.all([fetchBatchDetails(), fetchWorkflow()]);
       }
     } catch (err: any) {
+      console.error('Upload error:', err);
+      console.error('Error details:', {
+        message: err.message,
+        response: err.response?.data,
+        status: err.response?.status,
+        config: err.config?.url
+      });
       setBannerMsg({ type: 'error', text: err.response?.data?.message || err.response?.data?.detail || 'Failed to upload question paper' });
     } finally {
       setUploadingQp(false);
+      console.log('=== UPLOAD QP FINISHED ===');
     }
   };
 
   const handleUploadAK = async () => {
-    if (!akFile) return;
+    console.log('=== UPLOAD AK BUTTON CLICKED ===');
+    console.log('akFile state:', akFile);
+    console.log('batchId:', batchId);
+    if (!akFile) {
+      console.error('No AK file selected');
+      return;
+    }
     setUploadingAk(true);
     setBannerMsg(null);
     try {
       const formData = new FormData();
       formData.append('file', akFile);
+      console.log('Sending AK POST to:', `/api/v1/batches/${batchId}/answer-key/upload`);
       const res = await api.post(`/batches/${batchId}/answer-key/upload`, formData);
+      console.log('AK Upload response:', res);
       if (res.data.success) {
         setBannerMsg({ type: 'success', text: res.data.message });
         setAkFile(null);
         await Promise.all([fetchBatchDetails(), fetchWorkflow()]);
       }
     } catch (err: any) {
+      console.error('AK Upload error:', err);
+      console.error('AK Error details:', {
+        message: err.message,
+        response: err.response?.data,
+        status: err.response?.status
+      });
       setBannerMsg({ type: 'error', text: err.response?.data?.message || err.response?.data?.detail || 'Failed to upload answer key' });
     } finally {
       setUploadingAk(false);
+      console.log('=== UPLOAD AK FINISHED ===');
     }
   };
 
   const handleUploadResp = async () => {
-    if (!respFile) return;
+    console.log('=== UPLOAD RESP BUTTON CLICKED ===');
+    console.log('respFile state:', respFile);
+    console.log('batchId:', batchId);
+    if (!respFile) {
+      console.error('No Resp file selected');
+      return;
+    }
     setUploadingResp(true);
     setBannerMsg(null);
     try {
       const formData = new FormData();
       formData.append('file', respFile);
+      console.log('Sending Resp POST to:', `/api/v1/batches/${batchId}/responses/upload`);
       const res = await api.post(`/batches/${batchId}/responses/upload`, formData);
+      console.log('Resp Upload response:', res);
       if (res.data.success) {
         setBannerMsg({
           type: 'success',
@@ -524,9 +578,16 @@ export const BatchWorkspacePage: React.FC = () => {
         await Promise.all([fetchBatchDetails(), fetchWorkflow(), fetchStudentMaster(), fetchValidationReport()]);
       }
     } catch (err: any) {
+      console.error('Resp Upload error:', err);
+      console.error('Resp Error details:', {
+        message: err.message,
+        response: err.response?.data,
+        status: err.response?.status
+      });
       setBannerMsg({ type: 'error', text: err.response?.data?.message || err.response?.data?.detail || 'Failed to upload student responses' });
     } finally {
       setUploadingResp(false);
+      console.log('=== UPLOAD RESP FINISHED ===');
     }
   };
 
@@ -1054,7 +1115,7 @@ export const BatchWorkspacePage: React.FC = () => {
             {workflow.next_action === 'upload_answer_key' && (
               <button
                 onClick={() => setActiveTab('pipeline')}
-                className="px-5 py-2.5 bg-amber-400 hover:bg-amber-500 text-navy-950 font-bold rounded-xl shadow-sm transition-all inline-flex items-center gap-2"
+                className="px-5 py-2.5 bg-amber-200 hover:bg-amber-500 text-navy-950 font-bold rounded-xl shadow-sm transition-all inline-flex items-center gap-2"
               >
                 <Upload className="w-4 h-4" />
                 Upload Answer Key
@@ -1064,7 +1125,7 @@ export const BatchWorkspacePage: React.FC = () => {
             {workflow.next_action === 'upload_student_responses' && (
               <button
                 onClick={() => setActiveTab('pipeline')}
-                className="px-5 py-2.5 bg-amber-400 hover:bg-amber-500 text-navy-950 font-bold rounded-xl shadow-sm transition-all inline-flex items-center gap-2"
+                className="px-5 py-2.5 bg-amber-200 hover:bg-amber-500 text-navy-950 font-bold rounded-xl shadow-sm transition-all inline-flex items-center gap-2"
               >
                 <Upload className="w-4 h-4" />
                 Upload Responses
@@ -1704,16 +1765,27 @@ export const BatchWorkspacePage: React.FC = () => {
                   type="file"
                   accept=".csv,.xlsx,.xls,.docx,.pdf"
                   onChange={(e) => setQpFile(e.target.files?.[0] || null)}
-                  className="block w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                  className="block w-full text-xs text-navy-950 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
                 />
-                <button
-                  onClick={handleUploadQP}
-                  disabled={!qpFile || uploadingQp}
-                  className="w-full py-2 bg-navy-950 hover:bg-navy-900 text-white font-bold rounded-xl text-xs shadow-sm transition-all disabled:opacity-40 flex items-center justify-center gap-2"
-                >
-                  {uploadingQp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                  Upload Question Paper
-                </button>
+             <button
+  type="button"
+  onClick={handleUploadQP}
+  disabled={!qpFile || uploadingQp}
+  className="w-full py-2 font-bold rounded-xl text-xs shadow-sm transition-all flex items-center justify-center gap-2"
+  style={{
+    backgroundColor: !qpFile || uploadingQp ? '#e2e8f0' : '#1e244f',
+    color: !qpFile || uploadingQp ? '#334155' : '#ffffff',
+    opacity: 1,
+    cursor: !qpFile || uploadingQp ? 'not-allowed' : 'pointer'
+  }}
+>
+  {uploadingQp ? (
+    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+  ) : (
+    <Upload className="w-3.5 h-3.5" />
+  )}
+  <span>Upload Question Paper</span>
+</button>
                 {counts.questions > 0 && (
                   <button
                     type="button"
@@ -1778,22 +1850,34 @@ export const BatchWorkspacePage: React.FC = () => {
                 )}
               </div>
 
-              <div className="space-y-2">
-                <input
-                  type="file"
-                  accept=".csv,.xlsx,.xls"
-                  onChange={(e) => setAkFile(e.target.files?.[0] || null)}
-                  className="block w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-purple-50 file:text-purple-700 hover:file:bg-purple-100"
-                />
-                <button
-                  onClick={handleUploadAK}
-                  disabled={!akFile || uploadingAk}
-                  className="w-full py-2 bg-navy-950 hover:bg-navy-900 text-white font-bold rounded-xl text-xs shadow-sm transition-all disabled:opacity-40 flex items-center justify-center gap-2"
-                >
-                  {uploadingAk ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                  Upload Answer Key
-                </button>
-              </div>
+             <div className="space-y-2">
+  <input
+    type="file"
+    accept=".csv,.xlsx,.xls"
+    onChange={(e) => setAkFile(e.target.files?.[0] || null)}
+    className="block w-full text-xs text-navy-950 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-purple-50 file:text-purple-700 hover:file:bg-purple-100"
+  />
+
+  <button
+    type="button"
+    onClick={handleUploadAK}
+    disabled={!akFile || uploadingAk}
+    className="w-full py-2 font-bold rounded-xl text-xs shadow-sm transition-all flex items-center justify-center gap-2"
+    style={{
+      backgroundColor: !akFile || uploadingAk ? '#e2e8f0' : '#1e244f',
+      color: !akFile || uploadingAk ? '#334155' : '#ffffff',
+      opacity: 1,
+      cursor: !akFile || uploadingAk ? 'not-allowed' : 'pointer'
+    }}
+  >
+    {uploadingAk ? (
+      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+    ) : (
+      <Upload className="w-3.5 h-3.5" />
+    )}
+    <span>Upload Answer Key</span>
+  </button>
+</div>
             </div>
 
             {/* 3. Student Responses Card */}
@@ -1848,22 +1932,35 @@ export const BatchWorkspacePage: React.FC = () => {
                 )}
               </div>
 
-              <div className="space-y-2">
-                <input
-                  type="file"
-                  accept=".csv,.xlsx,.xls"
-                  onChange={(e) => setRespFile(e.target.files?.[0] || null)}
-                  className="block w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"
-                />
-                <button
-                  onClick={handleUploadResp}
-                  disabled={!respFile || uploadingResp}
-                  className="w-full py-2 bg-navy-950 hover:bg-navy-900 text-white font-bold rounded-xl text-xs shadow-sm transition-all disabled:opacity-40 flex items-center justify-center gap-2"
-                >
-                  {uploadingResp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                  Upload Student Responses
-                </button>
-              </div>
+             <div className="space-y-2">
+  <input
+    type="file"
+    accept=".csv,.xlsx,.xls"
+    onChange={(e) => setRespFile(e.target.files?.[0] || null)}
+    className="block w-full text-xs text-navy-950 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"
+  />
+
+  <button
+    type="button"
+    onClick={handleUploadResp}
+    disabled={!respFile || uploadingResp}
+    className="w-full py-2 font-bold rounded-xl text-xs shadow-sm transition-all flex items-center justify-center gap-2"
+    style={{
+      backgroundColor: !respFile || uploadingResp ? '#e2e8f0' : '#1e244f',
+      color: !respFile || uploadingResp ? '#334155' : '#ffffff',
+      opacity: 1,
+      cursor: !respFile || uploadingResp ? 'not-allowed' : 'pointer'
+    }}
+  >
+    {uploadingResp ? (
+      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+    ) : (
+      <Upload className="w-3.5 h-3.5" />
+    )}
+    <span>Upload Student Responses</span>
+  </button>
+</div>
+
             </div>
           </div>
 
@@ -1982,25 +2079,46 @@ export const BatchWorkspacePage: React.FC = () => {
                 </div>
               )}
 
-              <div className="flex flex-wrap gap-2">
-                <button
-                  onClick={handleEvaluate}
-                  disabled={evaluating || Boolean(stages.evaluation?.lock_reason)}
-                  className="flex-1 py-2.5 bg-navy-950 hover:bg-navy-900 text-white font-bold rounded-xl text-sm shadow-sm transition-all disabled:opacity-40 flex items-center justify-center gap-2"
-                >
-                  {evaluating ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                  Run Evaluation
-                </button>
-                {counts.evaluated_students > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('student_master')}
-                    className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-navy-950 font-bold rounded-xl text-sm transition-colors inline-flex items-center gap-1.5"
-                  >
-                    View Marks
-                  </button>
-                )}
-              </div>
+             <div className="flex flex-wrap gap-2">
+  <button
+    type="button"
+    onClick={handleEvaluate}
+    disabled={evaluating || Boolean(stages.evaluation?.lock_reason)}
+    className="flex-1 py-2.5 font-bold rounded-xl text-sm shadow-sm transition-all flex items-center justify-center gap-2"
+    style={{
+      backgroundColor:
+        evaluating || Boolean(stages.evaluation?.lock_reason)
+          ? '#e2e8f0'
+          : '#1e244f',
+      color:
+        evaluating || Boolean(stages.evaluation?.lock_reason)
+          ? '#334155'
+          : '#ffffff',
+      opacity: 1,
+      cursor:
+        evaluating || Boolean(stages.evaluation?.lock_reason)
+          ? 'not-allowed'
+          : 'pointer'
+    }}
+  >
+    {evaluating ? (
+      <Loader2 className="w-4 h-4 animate-spin" />
+    ) : (
+      <CheckCircle2 className="w-4 h-4" />
+    )}
+    <span>Run Evaluation</span>
+  </button>
+
+  {counts.evaluated_students > 0 && (
+    <button
+      type="button"
+      onClick={() => setActiveTab('student_master')}
+      className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm transition-colors inline-flex items-center gap-1.5"
+    >
+      View Marks
+    </button>
+  )}
+</div>
             </div>
 
             {/* Stage 6: Psychometric Assessment */}
@@ -2052,31 +2170,71 @@ export const BatchWorkspacePage: React.FC = () => {
               )}
 
               <div className="flex flex-wrap gap-2">
-                <button
-                  onClick={() => setShowPsychometricModal(true)}
-                  disabled={Boolean(stages.psychometric?.lock_reason)}
-                  className="flex-1 py-2.5 bg-amber-400 hover:bg-amber-500 text-navy-950 font-bold rounded-xl text-xs sm:text-sm shadow-sm transition-all disabled:opacity-40 flex items-center justify-center gap-1.5"
-                >
-                  <Upload className="w-4 h-4" />
-                  Upload Responses
-                </button>
-                <button
-                  onClick={handleScorePsychometric}
-                  disabled={scoringPsychometric || Boolean(stages.psychometric?.lock_reason)}
-                  className="flex-1 py-2.5 bg-navy-950 hover:bg-navy-900 text-white font-bold rounded-xl text-xs sm:text-sm shadow-sm transition-all disabled:opacity-40 flex items-center justify-center gap-1.5"
-                >
-                  {scoringPsychometric ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 text-amber-400" />}
-                  Score Traits
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/admin/psychometric')}
-                  className="px-3 py-2.5 bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 font-bold rounded-xl text-xs transition-colors inline-flex items-center gap-1"
-                >
-                  <Brain className="w-3.5 h-3.5 text-purple-700" />
-                  Open Conversion Wizard
-                </button>
-              </div>
+
+  {/* Upload Psychometric Responses */}
+  <button
+    type="button"
+    onClick={() => setShowPsychometricModal(true)}
+    disabled={Boolean(stages.psychometric?.lock_reason)}
+    className="flex-1 py-2.5 font-bold rounded-xl text-xs sm:text-sm shadow-sm transition-all flex items-center justify-center gap-1.5"
+    style={{
+      backgroundColor: stages.psychometric?.lock_reason
+        ? '#e2e8f0'
+        : '#fbbf24',
+      color: stages.psychometric?.lock_reason
+        ? '#334155'
+        : '#1e244f',
+      opacity: 1,
+      cursor: stages.psychometric?.lock_reason
+        ? 'not-allowed'
+        : 'pointer'
+    }}
+  >
+    <Upload className="w-4 h-4" />
+    <span>Upload Responses</span>
+  </button>
+
+  {/* Score Psychometric Traits */}
+  <button
+    type="button"
+    onClick={handleScorePsychometric}
+    disabled={scoringPsychometric || Boolean(stages.psychometric?.lock_reason)}
+    className="flex-1 py-2.5 font-bold rounded-xl text-xs sm:text-sm shadow-sm transition-all flex items-center justify-center gap-1.5"
+    style={{
+      backgroundColor:
+        scoringPsychometric || Boolean(stages.psychometric?.lock_reason)
+          ? '#e2e8f0'
+          : '#1e244f',
+      color:
+        scoringPsychometric || Boolean(stages.psychometric?.lock_reason)
+          ? '#334155'
+          : '#ffffff',
+      opacity: 1,
+      cursor:
+        scoringPsychometric || Boolean(stages.psychometric?.lock_reason)
+          ? 'not-allowed'
+          : 'pointer'
+    }}
+  >
+    {scoringPsychometric ? (
+      <Loader2 className="w-4 h-4 animate-spin" />
+    ) : (
+      <Sparkles className="w-4 h-4 text-amber-400" />
+    )}
+    <span>Score Traits</span>
+  </button>
+
+  {/* Open Conversion Wizard */}
+  <button
+    type="button"
+    onClick={() => navigate('/admin/psychometric')}
+    className="px-3 py-2.5 bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 font-bold rounded-xl text-xs transition-colors inline-flex items-center gap-1"
+  >
+    <Brain className="w-3.5 h-3.5 text-purple-700" />
+    <span>Open Conversion Wizard</span>
+  </button>
+
+</div>
             </div>
 
             {/* Stage 7 & 8: Unified Asynchronous AI Career Intelligence & 6-Page Reports */}

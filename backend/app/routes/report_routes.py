@@ -110,8 +110,16 @@ async def generate_student_report(
             detail="Psychometric evaluation results are missing for this student. Complete psychometric assessment first."
         )
 
+    # Normalize trait scores to 0-100 scale (handle records stored before normalization or from alternative code paths)
+    raw_traits = psy.trait_scores or {}
+    normalized_traits = {}
+    for trait, score in raw_traits.items():
+        if isinstance(score, (int, float)):
+            normalized_traits[trait] = round(max(0.0, min(100.0, score)), 1)
+        else:
+            normalized_traits[trait] = 0.0
     psy_data = {
-        "trait_scores": psy.trait_scores,
+        "trait_scores": normalized_traits,
         "dominant_traits": psy.dominant_traits or [],
         "development_traits": psy.development_traits or []
     }
