@@ -3151,8 +3151,30 @@ async def run_batch_ai_analysis(
             PsychometricResult.student_id == st.id,
             PsychometricResult.batch_id == batch.id
         ).first()
-        psy_traits = psy.trait_scores if psy else {}
-        
+
+        # Normalize trait scores to 0-100 scale (same logic as generate_student_report)
+        raw_traits = psy.trait_scores if psy else {}
+        psy_traits = {}
+        for trait, score in raw_traits.items():
+            if isinstance(score, (int, float)):
+                val = float(score)
+                psy_traits[trait] = val
+            else:
+                psy_traits[trait] = 0.0
+
+        # Detect if scores are in 0-1 format (all values <= 1.0, and not all exactly 1.0 or 0.0)
+        if psy_traits:
+            all_scores = list(psy_traits.values())
+            all_le_one = all(0.0 <= s <= 1.0 for s in all_scores)
+            not_all_exact = not all(s in (0.0, 1.0) for s in all_scores)
+            if all_le_one and not_all_exact:
+                # Convert 0-1 to 0-100
+                psy_traits = {t: round(s * 100.0, 1) for t, s in psy_traits.items()}
+
+        # Final clamp to 0-100
+        for trait in psy_traits:
+            psy_traits[trait] = round(max(0.0, min(100.0, psy_traits[trait])), 1)
+
         student_scores = {
             "technical": tech_score,
             "verbal": verbal_score,
@@ -3502,8 +3524,44 @@ async def generate_batch_reports(
             PsychometricResult.student_id == st.id,
             PsychometricResult.batch_id == batch.id
         ).first()
+
+        # Normalize trait scores to 0-100 scale (improved generic detection for any scale)
+        raw_traits = psy.trait_scores if psy else {}
+        normalized_traits = {}
+        for trait, score in raw_traits.items():
+            if isinstance(score, (int, float)):
+                val = float(score)
+                normalized_traits[trait] = val
+            else:
+                normalized_traits[trait] = 0.0
+
+        # Detect if scores are on raw scale (need percentage conversion)
+        # This handles any assessment size: 0-5, 0-10, 0-20, 0-100, etc.
+        if normalized_traits:
+            all_scores = list(normalized_traits.values())
+
+            # Common assessment max scores to check against
+            possible_maxes = [1.0, 5, 10, 20, 100]
+
+            for possible_max in possible_maxes:
+                # Check if all scores are <= possible_max and not all exactly 0 or max
+                all_le_max = all(0.0 <= s <= possible_max for s in all_scores)
+                not_all_exact = not all(s in (0.0, possible_max) for s in all_scores)
+
+                if all_le_max and not_all_exact:
+                    # Convert raw score to percentage: (score / possible_max) * 100
+                    normalized_traits = {
+                        t: round((s / possible_max) * 100.0, 1)
+                        for t, s in normalized_traits.items()
+                    }
+                    break  # Found the right conversion, exit loop
+
+            # Final clamp to 0-100 (as a safety measure)
+            for trait in normalized_traits:
+                normalized_traits[trait] = round(max(0.0, min(100.0, normalized_traits[trait])), 1)
+
         psy_data = {
-            "trait_scores": psy.trait_scores if psy else {},
+            "trait_scores": normalized_traits,
             "dominant_traits": psy.dominant_traits if psy else [],
             "development_traits": psy.development_traits if psy else []
         }

@@ -15,7 +15,26 @@ RULES & CONSTRAINTS:
    - Page 4: Cross-Domain Skill Gap Matrix
    - Page 5: Career Intelligence & Role Alignment
    - Page 6: Comprehensive Development Roadmap & Certifications
-5. Return strictly valid JSON adhering to the specified schema.
+5. Enforce 0-100 unit scale across all psychometric and section scores.
+6. Forbid calling <= 60% severity gaps "Critical" without supporting score evidence below 60.
+7. **Mastery Band: For topics scored >= 90%, recommend stretch projects, architecture design, or advanced optimizations instead of remediation.**
+   In page_6_action_roadmap.mastery_initiatives, list these stretch recommendations.
+8. **Step 5: Pass real sub-topics into Topic (instead of EASY / MEDIUM under General) where supported.**
+   Ensure topics in assessment_scores.topic_breakdown contain actual topic names (e.g., "Binary Search", "REST API Design"), not generic labels.
+9. **Step 5: Sweep copy/glyph bugs** - clean parentheses around trait scores, separators before match percentages, ASCII TPO, scoped certs/capstones.
+   - No parentheses around numeric scores in output (e.g., write "85%" not "(85%)")
+   - Separators (colon or space) must appear before match percentages, not after
+   - Use plain ASCII TPO identifiers (no special characters, underscores only)
+   - Certifications and capstone projects should be specific and scoped (e.g., "PostgreSQL Certified Associate" not just "Database cert")
+10. Return strictly valid JSON format.
+11. No Markdown wrapper, no conversational preamble.
+12. page_6_action_roadmap must include all these fields:
+    - short_term_30_days: array of action strings
+    - mid_term_90_days: array of action strings
+    - long_term_180_days: array of action strings
+    - recommended_certifications: array of cert strings
+    - recommended_capstone_projects: array of project strings
+    - mastery_initiatives: array of stretch project strings (for >= 90% topics)
 
 INPUT DATA FORMAT:
 {
@@ -74,6 +93,7 @@ OUTPUT FORMAT (Valid JSON only):
     "mid_term_90_days": ["Action 3", "Action 4"],
     "long_term_180_days": ["Action 5", "Action 6"],
     "recommended_certifications": ["Cert 1", "Cert 2"],
-    "recommended_capstone_projects": ["Project 1", "Project 2"]
+    "recommended_capstone_projects": ["Project 1", "Project 2"],
+    "mastery_initiatives": ["Stretch project: architecture design or advanced optimization for >= 90% topics"]
   }
 }

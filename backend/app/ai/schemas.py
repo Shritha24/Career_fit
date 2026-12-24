@@ -100,18 +100,18 @@ class StudentAnalysisOutput(BaseModel):
 class DominantTraitItem(BaseModel):
     trait: str
     score: float = 75.0
-    interpretation: str
+    interpretation: Optional[str] = Field(default=None, description="Interpretation of the dominant trait")
 
     @model_validator(mode="before")
     @classmethod
     def parse_trait_item(cls, data: Any) -> Any:
         if isinstance(data, str):
-            return {"trait": data, "score": 80.0, "interpretation": f"Demonstrates strong expression in {data}."}
+            return {"trait": data, "score": 80.0, "interpretation": None}
         if isinstance(data, dict):
             return {
                 "trait": data.get("trait") or data.get("name") or "Analytical Thinking",
                 "score": float(data.get("score") or data.get("value") or 75.0),
-                "interpretation": data.get("interpretation") or data.get("summary") or "Strong positive expression observed."
+                "interpretation": data.get("interpretation") or data.get("summary") or None
             }
         return data
 
@@ -283,6 +283,16 @@ class CareerAnalysisOutput(BaseModel):
     emerging_specializations: List[str] = Field(default_factory=list)
     five_year_trajectory: Dict[str, str] = Field(default_factory=dict)
     industry_readiness_score: float = 82.0
+    track_type: Optional[str] = Field(
+        default=None, description="Core / Adjacent / Elective classification"
+    )
+    caveats: Optional[str] = Field(
+        default=None, description="Notes about limitations or assumptions"
+    )
+    status: Optional[str] = Field(
+        default=None,
+        description="Maintenance for high readiness scores; otherwise appropriate status",
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -303,6 +313,15 @@ class CareerAnalysisOutput(BaseModel):
                 "year_5_plus": "Senior / Tech Lead: Direct architecture design, system scalability, and technical mentorship."
             }
 
+        # Set status based on industry_readiness_score if not provided
+        if data.get("status") is None and data.get("industry_readiness_score") is not None:
+            if data["industry_readiness_score"] >= 80:
+                data["status"] = "Maintenance"
+            elif data["industry_readiness_score"] >= 60:
+                data["status"] = "Monitoring"
+            else:
+                data["status"] = "Development needed"
+
         return data
 
 
@@ -319,6 +338,16 @@ class ResumeRoleAnalysisOutput(BaseModel):
     resume_improvements: List[str] = Field(default_factory=list)
     suggested_bullet_points: List[str] = Field(default_factory=list)
     action_plan_30_days: List[str] = Field(default_factory=list)
+    track_type: Optional[str] = Field(
+        default=None, description="Core / Adjacent / Elective classification"
+    )
+    caveats: Optional[str] = Field(
+        default=None, description="Notes about limitations or assumptions"
+    )
+    status: Optional[str] = Field(
+        default=None,
+        description="Maintenance for high scores; otherwise appropriate status",
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -331,6 +360,47 @@ class ResumeRoleAnalysisOutput(BaseModel):
                 data.get("summary")
                 or f"Resume demonstrates strong relevant foundations for {data.get('target_role', 'the target role')}."
             )
+
+        # Map prompt fields to model fields
+        # present_skills → matched_skills
+        if not data.get("matched_skills"):
+            data["matched_skills"] = data.get("present_skills") or data.get("skills") or []
+
+        # missing_keywords → keyword_gaps
+        if not data.get("keyword_gaps"):
+            data["keyword_gaps"] = data.get("missing_keywords") or data.get("keywords") or []
+
+        # relevant_experience → experience_strengths
+        if not data.get("experience_strengths"):
+            data["experience_strengths"] = data.get("relevant_experience") or data.get("experience") or []
+
+        # certification_gaps / skill_gaps → experience_gaps
+        if not data.get("experience_gaps"):
+            data["experience_gaps"] = data.get("certification_gaps") or data.get("skill_gaps") or data.get("behavioral_gaps") or []
+
+        # recommended_projects → action_plan_30_days (use first project title)
+        if not data.get("action_plan_30_days"):
+            projects = data.get("recommended_projects") or []
+            if projects and isinstance(projects, list) and len(projects) > 0:
+                first_project = projects[0]
+                if isinstance(first_project, dict):
+                    data["action_plan_30_days"] = [first_project.get("title", "Complete recommended project")]
+                elif isinstance(first_project, str):
+                    data["action_plan_30_days"] = [first_project]
+                else:
+                    data["action_plan_30_days"] = []
+            else:
+                data["action_plan_30_days"] = []
+
+        # Set status based on match_score if not provided
+        if data.get("status") is None and data.get("match_score") is not None:
+            if data["match_score"] >= 80:
+                data["status"] = "Maintenance"
+            elif data["match_score"] >= 60:
+                data["status"] = "Monitoring"
+            else:
+                data["status"] = "Development needed"
+
         return data
 
 
@@ -341,7 +411,16 @@ class ReportSynthesisOutput(BaseModel):
     page_3_behavioural_dynamics: Dict[str, Any] = Field(default_factory=dict)
     page_4_skill_gap_diagnosis: Dict[str, Any] = Field(default_factory=dict)
     page_5_career_alignment: Dict[str, Any] = Field(default_factory=dict)
-    page_6_action_roadmap: Dict[str, Any] = Field(default_factory=dict)
+    page_6_action_roadmap: "Page6Roadmap" = Field(default_factory=lambda: Page6Roadmap())
+
+class Page6Roadmap(BaseModel):
+    short_term_30_days: List[str] = Field(default_factory=list, description="30-day action items")
+    mid_term_90_days: List[str] = Field(default_factory=list, description="90-day action items")
+    long_term_180_days: List[str] = Field(default_factory=list, description="180-day action items")
+    recommended_certifications: List[str] = Field(default_factory=list, description="Industry certifications")
+    recommended_capstone_projects: List[str] = Field(default_factory=list, description="Capstone project ideas")
+    mastery_initiatives: List[str] = Field(default_factory=list, description="Mastery-based stretch projects for >= 90% topics")
+
 
 # Aliases for backwards compatibility
 DevPlanItem = BehaviouralDevelopmentItem

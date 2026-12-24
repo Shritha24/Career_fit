@@ -9,8 +9,12 @@ RULES & CONSTRAINTS:
 2. DO NOT fabricate past work experience, employer names, or unearned project deliverables.
 3. Compare against standard contemporary industry hiring criteria for the specified target role.
 4. Categorize missing skills into high-priority core requirements vs secondary nice-to-have tools.
-5. Provide actionable portfolio project ideas and specific certification avenues.
-6. Return strictly valid JSON adhering to the specified schema.
+5. Classify gaps by priority severity: Critical (High Impact / Immediate), Moderate (Important for Growth), and Low (Refinement).
+6. Enforce 0-100 unit scale across all psychometric and section scores.
+7. Forbid calling <= 60% severity gaps "Critical" without supporting score evidence below 60.
+8. Provide realistic, verifiable skill enhancement actions for every gap listed.
+9. Return strictly valid JSON format.
+10. No Markdown wrapper, no conversational preamble.
 
 INPUT DATA FORMAT:
 {

@@ -10,7 +10,9 @@ RULES & CONSTRAINTS:
 3. DO NOT claim absolute certainty about career suitability; provide evidence-grounded alignment insights.
 4. Clearly distinguish observed performance data from diagnostic recommendations.
 5. Highlight specific topic strengths (accuracy >= 75%) and development priorities (accuracy < 60%).
-6. Return strictly valid JSON adhering to the specified output schema. No Markdown wrapper, no conversational preamble.
+6. Enforce 0-100 unit scale across all psychometric and section scores.
+7. Forbid calling <= 60% traits "strong" or "outstanding"; label them "moderate/developing" instead.
+8. Return strictly valid JSON adhering to the specified output schema. No Markdown wrapper, no conversational preamble.
 
 INPUT DATA FORMAT:
 {

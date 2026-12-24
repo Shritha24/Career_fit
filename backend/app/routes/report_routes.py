@@ -111,13 +111,40 @@ async def generate_student_report(
         )
 
     # Normalize trait scores to 0-100 scale (handle records stored before normalization or from alternative code paths)
+    # Also handle raw scale formats (0-5, 0-10, 0-20, etc.) by detecting and converting
     raw_traits = psy.trait_scores or {}
     normalized_traits = {}
     for trait, score in raw_traits.items():
         if isinstance(score, (int, float)):
-            normalized_traits[trait] = round(max(0.0, min(100.0, score)), 1)
+            val = float(score)
+            normalized_traits[trait] = val
         else:
             normalized_traits[trait] = 0.0
+
+    # Detect if scores are on raw scale (need percentage conversion)
+    # This handles any assessment size: 0-5, 0-10, 0-20, 0-100, etc.
+    if normalized_traits:
+        all_scores = list(normalized_traits.values())
+
+        # Common assessment max scores to check against
+        possible_maxes = [1.0, 5, 10, 20, 100]
+
+        for possible_max in possible_maxes:
+            # Check if all scores are <= possible_max and not all exactly 0 or max
+            all_le_max = all(0.0 <= s <= possible_max for s in all_scores)
+            not_all_exact = not all(s in (0.0, possible_max) for s in all_scores)
+
+            if all_le_max and not_all_exact:
+                # Convert raw score to percentage: (score / possible_max) * 100
+                normalized_traits = {
+                    t: round((s / possible_max) * 100.0, 1)
+                    for t, s in normalized_traits.items()
+                }
+                break  # Found the right conversion, exit loop
+
+        # Final clamp to 0-100 (as a safety measure)
+        for trait in normalized_traits:
+            normalized_traits[trait] = round(max(0.0, min(100.0, normalized_traits[trait])), 1)
     psy_data = {
         "trait_scores": normalized_traits,
         "dominant_traits": psy.dominant_traits or [],
@@ -474,8 +501,44 @@ def get_student_full_diagnostic(
     if batch_id:
         q_psy = q_psy.filter(PsychometricResult.batch_id == batch_id)
     psy = q_psy.first()
+
+    # Normalize trait scores to 0-100 scale (same logic as generate_student_report)
+    raw_traits = psy.trait_scores if psy else {}
+    normalized_traits = {}
+    for trait, score in raw_traits.items():
+        if isinstance(score, (int, float)):
+            val = float(score)
+            normalized_traits[trait] = val
+        else:
+            normalized_traits[trait] = 0.0
+
+    # Detect if scores are on raw scale (need percentage conversion)
+    # This handles any assessment size: 0-5, 0-10, 0-20, 0-100, etc.
+    if normalized_traits:
+        all_scores = list(normalized_traits.values())
+
+        # Common assessment max scores to check against
+        possible_maxes = [1.0, 5, 10, 20, 100]
+
+        for possible_max in possible_maxes:
+            # Check if all scores are <= possible_max and not all exactly 0 or max
+            all_le_max = all(0.0 <= s <= possible_max for s in all_scores)
+            not_all_exact = not all(s in (0.0, possible_max) for s in all_scores)
+
+            if all_le_max and not_all_exact:
+                # Convert raw score to percentage: (score / possible_max) * 100
+                normalized_traits = {
+                    t: round((s / possible_max) * 100.0, 1)
+                    for t, s in normalized_traits.items()
+                }
+                break  # Found the right conversion, exit loop
+
+        # Final clamp to 0-100 (as a safety measure)
+        for trait in normalized_traits:
+            normalized_traits[trait] = round(max(0.0, min(100.0, normalized_traits[trait])), 1)
+
     psychometric_data = {
-        "trait_scores": psy.trait_scores if psy else {},
+        "trait_scores": normalized_traits,
         "dominant_traits": psy.dominant_traits if psy else [],
         "development_traits": psy.development_traits if psy else [],
         "behavioural_summary": psy.behavioural_summary if psy else ""

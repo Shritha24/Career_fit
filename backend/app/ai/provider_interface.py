@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Dict, Any, Optional, Tuple
+from typing import Dict, Any, List, Optional, Tuple
 from pathlib import Path
 from backend.app.ai.schemas import (
     StudentAnalysisOutput, PsychometricAnalysisOutput, SkillGapOutput,
@@ -89,7 +89,9 @@ class AIProvider(ABC):
         scores: dict,
         top_topics: list,
         weak_topics: list,
-        psychometric_strengths: list
+        psychometric_strengths: list,
+        psychometric_scores: Optional[List[float]] = None,
+        section_scores: Optional[Dict[str, Any]] = None
     ) -> Tuple[CareerAnalysisOutput, Dict[str, Any]]:
         pass
 

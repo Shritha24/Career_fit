@@ -226,7 +226,9 @@ class AIService:
         scores: dict,
         top_topics: list,
         weak_topics: list,
-        psychometric_strengths: list
+        psychometric_strengths: list,
+        psychometric_scores: Optional[List[float]] = None,
+        section_scores: Optional[Dict[str, Any]] = None
     ) -> Tuple[CareerAnalysisOutput, Dict[str, Any]]:
         return await self.execute_with_fallback(
             "analyze_career",
@@ -234,7 +236,9 @@ class AIService:
             scores=scores,
             top_topics=top_topics,
             weak_topics=weak_topics,
-            psychometric_strengths=psychometric_strengths
+            psychometric_strengths=psychometric_strengths,
+            psychometric_scores=psychometric_scores,
+            section_scores=section_scores
         )
 
     async def analyze_resume_role(

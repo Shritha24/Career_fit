@@ -8,8 +8,13 @@ RULES & CONSTRAINTS:
 1. Identify gaps with high specificity (e.g., distinguish "Relational Indexing & Normalization" from generic "SQL").
 2. Group gaps categorically into: Technical, Aptitude/Problem-Solving, Communication/Verbal, and Behavioural.
 3. Classify gaps by priority severity: Critical (High Impact / Immediate), Moderate (Important for Growth), and Low (Refinement).
-4. Provide realistic, verifiable skill enhancement actions for every gap listed.
-5. Return strictly valid JSON format.
+4. Enforce 0-100 unit scale across all psychometric and section scores.
+5. Forbid calling <= 60% severity gaps "Critical" without supporting score evidence below 60.
+6. Provide realistic, verifiable skill enhancement actions for every gap listed.
+7. **Mastery Band: For topics scored >= 90%, recommend stretch projects, architecture design, or advanced optimizations instead of remediation.**
+8. **Step 5: Pass real sub-topics into Topic (instead of EASY / MEDIUM under General) where supported.**
+9. **Step 5: Sweep copy/glyph bugs - clean parentheses around trait scores, separators before match percentages, ASCII TPO, scoped certs/capstones.**
+10. Return strictly valid JSON format.
 
 INPUT DATA FORMAT:
 {
@@ -63,5 +68,13 @@ OUTPUT FORMAT (Valid JSON only):
     "PostgreSQL & Indexing",
     "Applied Algorithm Optimization",
     "Automated Testing Basics"
+  ],
+  "mastery_band": [
+    {
+      "skill_or_topic": "Advanced Topic Name",
+      "current_level": "Expert (>= 90% accuracy)",
+      "recommendation": "Stretch project: design scalable architecture or advanced optimization",
+      "next_steps": "Architecture design patterns, performance tuning, or research prototype"
+    }
   ]
 }

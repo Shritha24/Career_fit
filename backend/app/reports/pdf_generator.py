@@ -27,6 +27,22 @@ SUCCESS_COLOR = colors.HexColor("#10B981")    # Emerald 500
 WARNING_COLOR = colors.HexColor("#F59E0B")    # Amber 500
 DANGER_COLOR = colors.HexColor("#EF4444")     # Rose 500
 
+# Branch-neutral fallback roles for Page 5 when career analysis returns no domains
+# Maps department to a generic, appropriate role title
+BRANCH_FALLBACK_ROLES = {
+    "CSE": "Software Development Engineer",
+    "IT": "IT Systems Engineer",
+    "ECE": "Embedded Systems Engineer",
+    "EEE": "Electrical Systems Engineer",
+    "MECHANICAL": "Mechanical Design Engineer",
+    "MECH": "Mechanical Design Engineer",
+    "CIVIL": "Civil Design Engineer",
+    "CHEMICAL": "Process Engineering Associate",
+    "AIML": "Machine Learning Associate",
+    "DATA SCIENCE": "Data Analyst",
+}
+GENERAL_FALLBACK_ROLE = "Engineering Associate"
+
 class NumberedCanvas(canvas.Canvas):
     def __init__(self, *args, **kwargs):
         super(NumberedCanvas, self).__init__(*args, **kwargs)
@@ -365,43 +381,6 @@ def generate_student_pdf_report(
     story.append(t_sec)
     story.append(Spacer(1, 14))
 
-    # Topic Breakdown Table
-    story.append(Paragraph("Granular Topic-Level Competency Grid", section_heading))
-    topic_data = scores_data.get("topic_breakdown", {})
-    topic_rows = [
-        [Paragraph("<b>Topic</b>", body_style), Paragraph("<b>Domain</b>", body_style), Paragraph("<b>Accuracy</b>", body_style), Paragraph("<b>Diagnostic Status</b>", body_style)]
-    ]
-    
-    if not topic_data:
-        topic_rows.append([
-            Paragraph("No granular topic data recorded", body_style),
-            Paragraph("General", body_style),
-            Paragraph("N/A", body_style),
-            Paragraph("Evaluated at Section Level", body_style)
-        ])
-    else:
-        for topic, info in list(topic_data.items())[:8]:
-            acc = info.get("accuracy", 0.0) if isinstance(info, dict) else float(info)
-            sec = info.get("section", "General") if isinstance(info, dict) else "Core"
-            status_txt = "<font color='#10B981'><b>Mastered</b></font>" if acc >= 75 else ("<font color='#F59E0B'><b>Reinforce</b></font>" if acc >= 60 else "<font color='#EF4444'><b>Priority Gap</b></font>")
-            topic_rows.append([
-                Paragraph(topic, body_style),
-                Paragraph(sec, body_style),
-                Paragraph(f"{acc:.1f}%", body_style),
-                Paragraph(status_txt, body_style)
-            ])
-
-    t_top = Table(topic_rows, colWidths=[180, 110, 90, 120])
-    t_top.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (-1, 0), BG_LIGHT),
-        ('BOX', (0, 0), (-1, -1), 1, BORDER_COLOR),
-        ('INNERGRID', (0, 0), (-1, -1), 0.5, BORDER_COLOR),
-        ('TOPPADDING', (0, 0), (-1, -1), 4),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
-    ]))
-    story.append(t_top)
-    story.append(Spacer(1, 14))
-
     # Analytical Commentary
     story.append(Paragraph("Evaluator Observations", section_heading))
     story.append(Paragraph(f"<b>Technical Insight:</b> {p2.get('technical_analysis', 'Technical score reflects direct performance across foundational curriculum modules.')}", body_style))
@@ -494,10 +473,18 @@ def generate_student_pdf_report(
     apt_score_val = extract_pct("aptitude")
 
     def get_tier(score: float) -> Tuple[str, str]:
-        if score < 50.0: return "CRITICAL", "#EF4444"
-        if score < 65.0: return "HIGH", "#F59E0B"
-        if score < 75.0: return "MODERATE", "#3B82F6"
-        return "LOW / ON TRACK", "#10B981"
+        if score >= 75.0: return "GOOD", "#10B981"
+        if score >= 50.0: return "NEEDS IMPROVEMENT", "#F59E0B"
+        return "NEEDS EXTRA CARE", "#EF4444"
+
+    def get_remediation(score: float) -> str:
+        if score >= 90.0:
+            return "Keep it sharp — take on harder problems, lab or design stretch tasks, or peer mentoring."
+        if score >= 75.0:
+            return "Aim for 90% — review tricky edge cases, timed practice sets, and applied problem solving."
+        if score >= 50.0:
+            return "Aim for 75% — focus on core fundamentals, guided exercises, and reviewing mistakes."
+        return "Aim for 50% first — build basics with short checkpoints and faculty or mentor support."
 
     tech_tier, tech_col = get_tier(tech_score_val)
     verb_tier, verb_col = get_tier(verb_score_val)
@@ -505,24 +492,24 @@ def generate_student_pdf_report(
 
     story.append(Paragraph("Institutional Training & Capability Matrix", section_heading))
     sec_matrix = [
-        [Paragraph("<b>Domain Area</b>", body_style), Paragraph("<b>Current Score</b>", body_style), Paragraph("<b>Priority Tier</b>", body_style), Paragraph("<b>Target & Prescribed Remediation</b>", body_style)],
+        [Paragraph("<b>Domain Area</b>", body_style), Paragraph("<b>Current Score</b>", body_style), Paragraph("<b>Readiness Level</b>", body_style), Paragraph("<b>Target & Prescribed Remediation</b>", body_style)],
         [
             Paragraph("<b>Technical Core</b>", body_style),
             Paragraph(f"{tech_score_val:.1f}%", body_style),
             Paragraph(f"<b><font color='{tech_col}'>{tech_tier}</font></b>", body_style),
-            Paragraph(f"Target: 75% • {p4.get('technical_training', 'Intensive practice on data structures, query optimization, and core algorithms.')}", body_style)
+            Paragraph(get_remediation(tech_score_val), body_style)
         ],
         [
             Paragraph("<b>Verbal & Communication</b>", body_style),
             Paragraph(f"{verb_score_val:.1f}%", body_style),
             Paragraph(f"<b><font color='{verb_col}'>{verb_tier}</font></b>", body_style),
-            Paragraph(f"Target: 75% • {p4.get('verbal_training', 'Structured workplace communication, technical articulation, and mock presentations.')}", body_style)
+            Paragraph(get_remediation(verb_score_val), body_style)
         ],
         [
             Paragraph("<b>Aptitude & Deduction</b>", body_style),
             Paragraph(f"{apt_score_val:.1f}%", body_style),
             Paragraph(f"<b><font color='{apt_col}'>{apt_tier}</font></b>", body_style),
-            Paragraph(f"Target: 75% • {p4.get('aptitude_training', 'Timed quantitative speed drills, data interpretation, and logic frameworks.')}", body_style)
+            Paragraph(get_remediation(apt_score_val), body_style)
         ]
     ]
 
@@ -536,6 +523,23 @@ def generate_student_pdf_report(
     ]))
     story.append(t_sec)
     story.append(Spacer(1, 8))
+
+    # Priority summary note
+    note_text = (
+        "<b>Readiness Level Reference:</b><br/>"
+        "• <b>90-100% — GOOD:</b> Keep it sharp — take on harder problems, lab or design stretch tasks, or peer mentoring.<br/>"
+        "• <b>75-89% — GOOD:</b> Aim for 90% — review tricky edge cases, timed practice sets, and applied problem solving.<br/>"
+        "• <b>50-74% — NEEDS IMPROVEMENT:</b> Aim for 75% — focus on core fundamentals, guided exercises, and reviewing mistakes.<br/>"
+        "• <b>&lt; 50% — NEEDS EXTRA CARE:</b> Aim for 50% first — build basics with short checkpoints and faculty or mentor support."
+    )
+    story.append(Paragraph(note_text, ParagraphStyle(
+        'PriorityNote',
+        parent=body_style,
+        fontSize=8,
+        leading=11,
+        textColor=ACCENT_DARK,
+        spaceBefore=4
+    )))
 
     # Behavioural Development Areas
     beh_dev = psychometric_data.get("development_traits") or p4.get("behavioural_development_areas") or ["Workplace Resilience", "Iterative Team Collaboration"]
@@ -552,37 +556,22 @@ def generate_student_pdf_report(
     story.append(Paragraph(f"<b>Key Prerequisites to Attain:</b> {', '.join(role_gaps[:6])}", body_style))
     story.append(Spacer(1, 6))
 
-    # Optional topic-level section if metadata exists
-    has_topics = scores_data.get("has_topic_metadata", False)
-    topic_breakdown = scores_data.get("topic_breakdown", {})
-    if has_topics and topic_breakdown:
-        story.append(Paragraph("Verified Topic-Level Accuracy Diagnostics", section_heading))
-        t_rows = [[Paragraph("<b>Topic</b>", body_style), Paragraph("<b>Accuracy</b>", body_style), Paragraph("<b>Status</b>", body_style)]]
-        for t_name, t_val in list(topic_breakdown.items())[:4]:
-            t_acc = t_val.get("accuracy", 0.0) if isinstance(t_val, dict) else float(t_val)
-            t_rows.append([
-                Paragraph(t_name, body_style),
-                Paragraph(f"{t_acc:.1f}%", body_style),
-                Paragraph("Proficient" if t_acc >= 70 else ("Developing" if t_acc >= 50 else "Focus Area"), body_style)
-            ])
-        t_topic = Table(t_rows, colWidths=[200, 100, 200])
-        t_topic.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), BG_LIGHT),
-            ('BOX', (0, 0), (-1, -1), 1, BORDER_COLOR),
-            ('INNERGRID', (0, 0), (-1, -1), 0.5, BORDER_COLOR),
-            ('TOPPADDING', (0, 0), (-1, -1), 3),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
-        ]))
-        story.append(t_topic)
-    else:
-        story.append(Paragraph("<i>Notice: Topic-level analysis is unavailable because topic metadata was not provided in the uploaded assessment. Training recommendations are grounded on section diagnostics.</i>", caption_style))
-
     story.append(PageBreak())
 
     # =========================================================================
     # PAGE 5: CAREER INTELLIGENCE & ROLE ALIGNMENT
     # =========================================================================
     story.extend(make_header_banner("CAREER INTELLIGENCE & ROLE SUITABILITY", "PAGE 5: TARGET ROLES, DOMAIN ALIGNMENT & 5-YEAR TRAJECTORY"))
+
+    # Extract department for branch-aware role selection
+    student_dept = (student_data or {}).get("department", "")
+    if student_dept and isinstance(student_dept, str):
+        student_dept = student_dept.strip().upper()
+    else:
+        student_dept = ""
+
+    # Determine branch-neutral fallback role
+    fallback_role = BRANCH_FALLBACK_ROLES.get(student_dept, GENERAL_FALLBACK_ROLE)
 
     p5 = ai_synthesis.get("page_5_career_alignment", {})
     domains = career_data.get("primary_career_domains") or []
@@ -592,12 +581,15 @@ def generate_student_pdf_report(
         [Paragraph("<b>Career Domain</b>", body_style), Paragraph("<b>Alignment</b>", body_style), Paragraph("<b>Diagnostic Rationale</b>", body_style)]
     ]
     if not domains:
+        # Branch-neutral fallback with department context
         dom_rows.append([
             Paragraph("Software Engineering & Architecture", body_style),
-            Paragraph("<b>80% Match</b>", body_style),
-            Paragraph("Grounded on technical and aptitude assessment signals.", body_style)
+            Paragraph(f"<b>~80% Match</b>", body_style),
+            Paragraph(f"Grounded on technical and aptitude assessment signals for {student_dept or 'all'} branches.", body_style)
         ])
     else:
+        # First pass: collect rows
+        rows_to_sort = []
         for d in domains[:3]:
             if isinstance(d, dict):
                 dname = d.get("domain_name", "Software Systems")
@@ -609,11 +601,26 @@ def generate_student_pdf_report(
                 rat = "Foundational match based on assessment indicators."
 
             score_str = f"<b>{score}% Match</b>" if score > 0 else "<b>Recommended</b>"
+            rows_to_sort.append((dname, score_str, rat))
+
+        # Sort: Product & Business domains last
+        product_domains = {"Product & Business", "Product & Business Analytics", "Business Analysis"}
+        def sort_key(item):
+            dname = item[0]
+            # If domain contains Product/Business, sort high number (last)
+            if any(pd.lower() in dname.lower() for pd in product_domains):
+                return (1, dname)
+            return (0, dname)
+        rows_to_sort.sort(key=sort_key)
+
+        # Build sorted rows
+        for dname, score_str, rat in rows_to_sort:
             dom_rows.append([
                 Paragraph(dname, body_style),
                 Paragraph(score_str, body_style),
                 Paragraph(rat, body_style)
             ])
+
     t_dom = Table(dom_rows, colWidths=[150, 90, 260])
     t_dom.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), BG_LIGHT),
@@ -629,8 +636,9 @@ def generate_student_pdf_report(
     story.append(Paragraph("Recommended Target Job Roles & Evidence Fit", section_heading))
     roles = p5.get("top_recommended_roles") or career_data.get("recommended_target_roles") or []
     if not roles:
-        story.append(Paragraph("• <b>Software Development Engineer</b> — <font color='#2563EB'><b>82.0% Alignment</b></font>", body_style))
-        story.append(Paragraph("  <i>Evidence:</i> Strong logical deduction and coding foundations.", body_style))
+        # Branch-neutral fallback role based on department
+        story.append(Paragraph(f"• <b>{fallback_role}</b> — <font color='#2563EB'><b>~80% Alignment</b></font>", body_style))
+        story.append(Paragraph(f"  <i>Evidence:</i> Strong logical deduction and coding foundations for {student_dept or 'engineering'} disciplines.", body_style))
         story.append(Spacer(1, 3))
     else:
         for r in roles[:4]:
@@ -673,22 +681,39 @@ def generate_student_pdf_report(
 
     p6 = ai_synthesis.get("page_6_action_roadmap", {})
 
+    # Backwards compatibility: handle both dict and model types
+    if isinstance(p6, dict):
+        short_term = p6.get("short_term_30_days", [])
+        mid_term = p6.get("mid_term_90_days", [])
+        long_term = p6.get("long_term_180_days", [])
+        certs = p6.get("recommended_certifications", [])
+        projects = p6.get("recommended_capstone_projects", [])
+        mastery = p6.get("mastery_initiatives", [])
+    else:
+        # It's a Pydantic model (new structured format)
+        short_term = list(getattr(p6, "short_term_30_days", []))
+        mid_term = list(getattr(p6, "mid_term_90_days", []))
+        long_term = list(getattr(p6, "long_term_180_days", []))
+        certs = list(getattr(p6, "recommended_certifications", []))
+        projects = list(getattr(p6, "recommended_capstone_projects", []))
+        mastery = list(getattr(p6, "mastery_initiatives", []))
+
     story.append(Paragraph("Time-Phased Execution Milestones", section_heading))
-    
+
     # 30 / 90 / 180 day roadmap table
     roadmap_rows = [
         [Paragraph("<b>Timeframe</b>", body_style), Paragraph("<b>Key Strategic Objectives & Deliverables</b>", body_style)],
         [
             Paragraph("<b>Phase 1<br/>(30 Days)</b>", body_style),
-            Paragraph("<br/>".join([f"• {a}" for a in p6.get("short_term_30_days", ["Master SQL Window functions and indexing.", "Solve 15 algorithmic problems weekly."])[:2]]), body_style)
+            Paragraph("<br/>".join([f"• {a}" for a in short_term[:2]]), body_style)
         ],
         [
             Paragraph("<b>Phase 2<br/>(90 Days)</b>", body_style),
-            Paragraph("<br/>".join([f"• {a}" for a in p6.get("mid_term_90_days", ["Build and deploy a full-stack web application.", "Attain Cloud Practitioner or Developer certification."])[:2]]), body_style)
+            Paragraph("<br/>".join([f"• {a}" for a in mid_term[:2]]), body_style)
         ],
         [
             Paragraph("<b>Phase 3<br/>(180 Days)</b>", body_style),
-            Paragraph("<br/>".join([f"• {a}" for a in p6.get("long_term_180_days", ["Complete industry capstone project with CI/CD.", "Participate in college placement mock drives."])[:2]]), body_style)
+            Paragraph("<br/>".join([f"• {a}" for a in long_term[:2]]), body_style)
         ]
     ]
     t_road = Table(roadmap_rows, colWidths=[90, 410])

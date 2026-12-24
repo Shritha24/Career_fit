@@ -158,10 +158,49 @@ def get_college_analytics_overview(
     else:
         psy_query = psy_query.filter(PsychometricResult.student_id.in_(student_ids))
     psy_results = psy_query.all()
+
+    # Normalize trait scores for analytics (improved generic detection for any scale)
+    def normalize_trait_scores(raw_traits):
+        normalized_traits = {}
+        for trait, score in raw_traits.items():
+            if isinstance(score, (int, float)):
+                val = float(score)
+                normalized_traits[trait] = val
+            else:
+                normalized_traits[trait] = 0.0
+
+        # Detect if scores are on raw scale (need percentage conversion)
+        # This handles any assessment size: 0-5, 0-10, 0-20, 0-100, etc.
+        if normalized_traits:
+            all_scores = list(normalized_traits.values())
+
+            # Common assessment max scores to check against
+            possible_maxes = [1.0, 5, 10, 20, 100]
+
+            for possible_max in possible_maxes:
+                # Check if all scores are <= possible_max and not all exactly 0 or max
+                all_le_max = all(0.0 <= s <= possible_max for s in all_scores)
+                not_all_exact = not all(s in (0.0, possible_max) for s in all_scores)
+
+                if all_le_max and not_all_exact:
+                    # Convert raw score to percentage: (score / possible_max) * 100
+                    normalized_traits = {
+                        t: round((s / possible_max) * 100.0, 1)
+                        for t, s in normalized_traits.items()
+                    }
+                    break  # Found the right conversion, exit loop
+
+            # Final clamp to 0-100 (as a safety measure)
+            for trait in normalized_traits:
+                normalized_traits[trait] = round(max(0.0, min(100.0, normalized_traits[trait])), 1)
+
+        return normalized_traits
+
     trait_tally = {}
     for p in psy_results:
         if p.trait_scores:
-            for t_name, t_val in p.trait_scores.items():
+            normalized = normalize_trait_scores(p.trait_scores)
+            for t_name, t_val in normalized.items():
                 if t_name not in trait_tally:
                     trait_tally[t_name] = []
                 trait_tally[t_name].append(float(t_val))

@@ -467,7 +467,9 @@ class OpenAIProvider(AIProvider):
         scores: dict,
         top_topics: list,
         weak_topics: list,
-        psychometric_strengths: list
+        psychometric_strengths: list,
+        psychometric_scores: Optional[List[float]] = None,
+        section_scores: Optional[Dict[str, Any]] = None
     ) -> Tuple[CareerAnalysisOutput, Dict[str, Any]]:
         system_template = load_prompt_template("career_analysis.txt") or (
             "You are a collegiate talent intelligence director. Recommend career roles and return structured JSON."
@@ -479,6 +481,10 @@ class OpenAIProvider(AIProvider):
             "weak_topics": weak_topics,
             "psychometric_strengths": psychometric_strengths
         }, indent=2)
+        if psychometric_scores is not None:
+            user_input += json.dumps({"psychometric_scores": psychometric_scores}, indent=2)
+        if section_scores is not None:
+            user_input += json.dumps({"section_scores": section_scores}, indent=2)
 
         raw_response, metadata = await self.call_openai_api(
             prompt=f"Generate career trajectory and target role alignment for:\n{user_input}",

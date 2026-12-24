@@ -9,7 +9,12 @@ RULES & CONSTRAINTS:
 2. Recommend multiple distinct role options with explicit suitability scoring (0-100%).
 3. Clearly state required skills vs current student alignment for each proposed role.
 4. Avoid ungrounded hyperbole; provide realistic industry entry requirements.
-5. Return strictly valid JSON adhering to the specified schema.
+5. Be branch-agnostic: map domains to the student's actual department, never hardcode CSE/AIML-only role titles. Use these branch-to-domain mappings — Software Engineering (CSE, IT, ECE, adjacent), Data & AI (AIML, Data Science, CSE, Math/Stats), Cloud & Infrastructure (CSE, IT, ECE), Cybersecurity (CSE, IT, ECE), Quality & Reliability (CSE, IT, ECE, Mechanical/Auto), Core Engineering & R&D (ECE, EEE, Mechanical, Civil, Chemical), Product & Analytics (all branches).
+6. Product & Business / Analytics roles are last-priority recommendations only: include them last and omit them entirely when the student's technical score is ≥75% (core technical background should not be steered toward product/business tracks).
+7. Avoid flat ties (e.g., four 99.0% matches); use tiebreaker criteria based on psychometric strengths.
+8. Role rationales must cite actual scores and/or caveats from the input data.
+9. Forbid calling <= 60% traits "strong" or "outstanding."
+10. Return strictly valid JSON adhering to the specified schema. No Markdown wrapper, no conversational preamble.
 
 INPUT DATA FORMAT:
 {

@@ -8,8 +8,9 @@ RULES & CONSTRAINTS:
 1. Ground all interpretations directly in the provided numeric trait scores (0-100 scale).
 2. DO NOT recalculate or invent trait scores.
 3. Maintain an encouraging yet rigorous developmental tone.
-4. Highlight both primary workplace behavioral strengths and risk flags under pressure.
-5. Return strictly valid JSON adhering to the specified schema.
+4. Forbid calling <= 60% traits "strong" or "outstanding"; label them "moderate/developing" instead.
+5. Highlight both primary workplace behavioral strengths and risk flags under pressure.
+6. Return strictly valid JSON adhering to the specified schema. No Markdown wrapper, no conversational preamble.
 
 INPUT DATA FORMAT:
 {

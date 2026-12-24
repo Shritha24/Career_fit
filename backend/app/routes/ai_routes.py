@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
@@ -22,6 +23,21 @@ from backend.app.services.ai_job_service import AIJobService
 from backend.app.services.audit_service import AuditService
 
 router = APIRouter(prefix="/ai", tags=["AI Engine Operations"])
+
+logger = logging.getLogger(__name__)
+
+# Module-level registry so background tasks are never garbage-collected mid-run.
+_background_tasks: "set" = set()
+
+
+def _on_background_task_done(task: "asyncio.Task") -> None:
+    """Log unhandled exceptions from fire-and-forget background tasks."""
+    _background_tasks.discard(task)
+    if task.cancelled():
+        return
+    exc = task.exception()
+    if exc is not None:
+        logger.error(f"Background AI job task failed: {exc}", exc_info=task)
 
 
 @router.get("/provider-status", response_model=APIResponse)
@@ -371,7 +387,11 @@ async def retry_failed_ai_job_items(
     job.remaining_students += len(failed_items)
     db.commit()
 
-    asyncio.create_task(AIJobService.run_job_background(job.id))
+    # Fire-and-forget background task. Keep a module-level reference so the task
+    # is not garbage-collected mid-run, and log any failure instead of silently dropping it.
+    _bg_task = asyncio.create_task(AIJobService.run_job_background(job.id))
+    _background_tasks.add(_bg_task)
+    _bg_task.add_done_callback(_on_background_task_done)
 
     AuditService.log(
         db=db,
@@ -503,7 +523,41 @@ async def trigger_full_student_ai_analysis(
             status_code=status.HTTP_409_CONFLICT,
             detail="Psychometric assessment must be completed before running AI analysis."
         )
-    trait_scores = psy.trait_scores
+
+    # Normalize trait scores to 0-100 scale (improved generic detection for any scale)
+    raw_traits = psy.trait_scores
+    trait_scores = {}
+    for trait, score in raw_traits.items():
+        if isinstance(score, (int, float)):
+            val = float(score)
+            trait_scores[trait] = val
+        else:
+            trait_scores[trait] = 0.0
+
+    # Detect if scores are on raw scale (need percentage conversion)
+    # This handles any assessment size: 0-5, 0-10, 0-20, 0-100, etc.
+    if trait_scores:
+        all_scores = list(trait_scores.values())
+
+        # Common assessment max scores to check against
+        possible_maxes = [1.0, 5, 10, 20, 100]
+
+        for possible_max in possible_maxes:
+            # Check if all scores are <= possible_max and not all exactly 0 or max
+            all_le_max = all(0.0 <= s <= possible_max for s in all_scores)
+            not_all_exact = not all(s in (0.0, possible_max) for s in all_scores)
+
+            if all_le_max and not_all_exact:
+                # Convert raw score to percentage: (score / possible_max) * 100
+                trait_scores = {
+                    t: round((s / possible_max) * 100.0, 1)
+                    for t, s in trait_scores.items()
+                }
+                break  # Found the right conversion, exit loop
+
+        # Final clamp to 0-100 (as a safety measure)
+        for trait in trait_scores:
+            trait_scores[trait] = round(max(0.0, min(100.0, trait_scores[trait])), 1)
 
     student_info = {
         "student_id": student.student_code,
