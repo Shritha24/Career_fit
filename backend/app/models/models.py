@@ -574,6 +574,9 @@ class CareerAnalysis(Base):
     recommended_target_roles = Column(JSON, default=list)
     emerging_specializations = Column(JSON, default=list)
     five_year_trajectory = Column(JSON, default=dict)
+    higher_education = Column(JSON, default=list)
+    govt_careers = Column(JSON, default=list)
+    score_band = Column(String(20), default="")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     
     student = relationship("Student", back_populates="career_analyses")
