@@ -637,6 +637,9 @@ async def trigger_full_student_ai_analysis(
     ca.recommended_target_roles = career_out.get("recommended_target_roles", [])
     ca.emerging_specializations = career_out.get("emerging_specializations", [])
     ca.five_year_trajectory = career_out.get("five_year_trajectory", {})
+    ca.higher_education = career_out.get("higher_education", [])
+    ca.govt_careers = career_out.get("govt_careers", [])
+    ca.score_band = career_out.get("score_band", "")
 
     ai_record = AIAnalysis(
         student_id=student_id,

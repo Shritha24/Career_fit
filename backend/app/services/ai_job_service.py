@@ -376,11 +376,15 @@ class AIJobService:
 
         ca.primary_career_domains = primary_domains
         ca.recommended_target_roles = [
-            {"title": tr["title"], "match_score": tr.get("match_score", tr.get("alignment_percentage", 0.0)), "outlook": tr.get("outlook", tr.get("alignment_level", "Good Fit")), "reason": tr["reason"]}
+            {"title": tr["title"], "match_score": tr.get("match_score", tr.get("alignment_percentage", 0.0)), "outlook": tr.get("outlook", tr.get("alignment_level", "Good Fit")), "reason": tr.get("reason", tr.get("role_summary", tr.get("description", ""))), "role_summary": tr.get("role_summary", tr.get("reason", tr.get("description", ""))), "key_skills": tr.get("key_skills", tr.get("hard_skills", []) + tr.get("soft_skills", [])), "hard_skills": tr.get("hard_skills", []), "soft_skills": tr.get("soft_skills", [])}
             for tr in top_roles
         ]
         ca.emerging_specializations = [tr["domain"] for tr in top_roles[:3] if "domain" in tr]
         ca.five_year_trajectory = trajectory
+        ca.higher_education = career_rec.get("higher_education", [])
+        ca.govt_careers = career_rec.get("govt_careers", [])
+        ca.score_band = career_rec.get("score_band", "")
+
 
         # 4. Canonical AI Analysis Synthesis Execution (or reuse existing if not force_regenerate)
         college = db.query(College).filter(College.id == batch.college_id).first()
@@ -389,6 +393,13 @@ class AIJobService:
             AIAnalysis.batch_id == batch.id,
             AIAnalysis.analysis_type == "career_and_skill_gap"
         ).first()
+
+        # When forcing regeneration, discard any prior AI synthesis so a fresh
+        # one is produced from the current scores/traits (prevents stale reuse).
+        if force_regenerate and existing_ai:
+            db.delete(existing_ai)
+            db.flush()
+            existing_ai = None
 
         ai_synth_dict = {}
         if existing_ai and not force_regenerate and existing_ai.structured_output:
@@ -581,7 +592,10 @@ class AIJobService:
         career_data = {
             "primary_career_domains": ca.primary_career_domains if ca else [],
             "recommended_target_roles": ca.recommended_target_roles if ca else [],
-            "five_year_trajectory": ca.five_year_trajectory if ca else {}
+            "five_year_trajectory": ca.five_year_trajectory if ca else {},
+            "higher_education": ca.higher_education if ca else [],
+            "govt_careers": ca.govt_careers if ca else [],
+            "score_band": ca.score_band if ca else ""
         }
 
         filename = f"report_batch_{batch.id}_{student.usn}.pdf"
@@ -631,6 +645,9 @@ class AIJobService:
             "psychometrics": psy_data,
             "skill_gaps": skill_gaps_data,
             "career_analysis": career_data,
+            "higher_education": career_data.get("higher_education", []),
+            "govt_careers": career_data.get("govt_careers", []),
+            "score_band": career_data.get("score_band", ""),
             "ai_synthesis": ai_synth_dict
         }
 

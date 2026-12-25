@@ -318,6 +318,51 @@ def generate_student_pdf_report(
     story.append(t_cards)
     story.append(Spacer(1, 14))
 
+    # ---- Career Fit Indices (200-800) ----
+    def _clamp(v, lo, hi):
+        return max(lo, min(hi, v))
+
+    # Psychometric aggregate (0-100)
+    _traits = (psychometric_data or {}).get("trait_scores") or {}
+    if _traits:
+        psych_pct = sum(float(v) for v in _traits.values()) / len(_traits)
+    else:
+        psych_pct = 50.0
+
+    tech_fit_pct = 0.55 * tech_pct + 0.25 * apt_pct + 0.10 * psych_pct + 0.10 * verbal_pct
+    nontech_fit_pct = 0.35 * psych_pct + 0.30 * verbal_pct + 0.25 * apt_pct + 0.10 * tech_pct
+    tech_fit_score = _clamp(200.0 + (tech_fit_pct / 100.0) * 600.0, 200.0, 800.0)
+    non_tech_fit_score = _clamp(200.0 + (nontech_fit_pct / 100.0) * 600.0, 200.0, 800.0)
+    career_fit_score = _clamp(0.55 * tech_fit_score + 0.45 * non_tech_fit_score, 200.0, 800.0)
+
+    story.append(Paragraph("Career Fit Indices (200-800 Scale)", section_heading))
+
+    indices_data = [
+        [
+            Paragraph(f"<b>Tech Fit</b><br/><font size=14 color='#2563EB'><b>{tech_fit_score:.0f}</b></font>", body_style),
+            Paragraph(f"<b>Non-Tech Fit</b><br/><font size=14 color='#10B981'><b>{non_tech_fit_score:.0f}</b></font>", body_style),
+            Paragraph(f"<b>Career Fit</b><br/><font size=14 color='#CA8A04'><b>{career_fit_score:.0f}</b></font>", body_style),
+        ]
+    ]
+    t_indices = Table(indices_data, colWidths=[166, 166, 168])
+    t_indices.setStyle(TableStyle([
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('BACKGROUND', (0, 0), (-1, -1), colors.white),
+        ('BOX', (0, 0), (-1, -1), 1, BORDER_COLOR),
+        ('INNERGRID', (0, 0), (-1, -1), 0.5, BORDER_COLOR),
+        ('TOPPADDING', (0, 0), (-1, -1), 6),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+    ]))
+    story.append(t_indices)
+    story.append(Spacer(1, 6))
+    story.append(Paragraph(
+        "<i>All three indices are on a 200-800 scale for quick filtering/comparison. Band quotas and ceilings remain governed by the separate assessment band rule. "
+        "Use Tech Fit Score for filtering technical roles and Non-Tech Fit Score for non-technical roles.</i>",
+        body_muted
+    ))
+    story.append(Spacer(1, 14))
+
     # Executive Headline & Summary
     story.append(Paragraph("Executive Talent Profile", section_heading))
     headline = p1.get("profile_headline", "Promising engineering talent with high analytical aptitude.")
@@ -576,100 +621,91 @@ def generate_student_pdf_report(
     p5 = ai_synthesis.get("page_5_career_alignment", {})
     domains = career_data.get("primary_career_domains") or []
 
-    story.append(Paragraph("Primary Career Domain Alignment", section_heading))
-    dom_rows = [
-        [Paragraph("<b>Career Domain</b>", body_style), Paragraph("<b>Alignment</b>", body_style), Paragraph("<b>Diagnostic Rationale</b>", body_style)]
-    ]
-    if not domains:
-        # Branch-neutral fallback with department context
-        dom_rows.append([
-            Paragraph("Software Engineering & Architecture", body_style),
-            Paragraph(f"<b>~80% Match</b>", body_style),
-            Paragraph(f"Grounded on technical and aptitude assessment signals for {student_dept or 'all'} branches.", body_style)
-        ])
-    else:
-        # First pass: collect rows
-        rows_to_sort = []
-        for d in domains[:3]:
-            if isinstance(d, dict):
-                dname = d.get("domain_name", "Software Systems")
-                score = d.get("alignment_score", 0)
-                rat = d.get("rationale", "Aligned with assessment diagnostic signals.")
-            else:
-                dname = str(d)
-                score = 0
-                rat = "Foundational match based on assessment indicators."
-
-            score_str = f"<b>{score}% Match</b>" if score > 0 else "<b>Recommended</b>"
-            rows_to_sort.append((dname, score_str, rat))
-
-        # Sort: Product & Business domains last
-        product_domains = {"Product & Business", "Product & Business Analytics", "Business Analysis"}
-        def sort_key(item):
-            dname = item[0]
-            # If domain contains Product/Business, sort high number (last)
-            if any(pd.lower() in dname.lower() for pd in product_domains):
-                return (1, dname)
-            return (0, dname)
-        rows_to_sort.sort(key=sort_key)
-
-        # Build sorted rows
-        for dname, score_str, rat in rows_to_sort:
-            dom_rows.append([
-                Paragraph(dname, body_style),
-                Paragraph(score_str, body_style),
-                Paragraph(rat, body_style)
-            ])
-
-    t_dom = Table(dom_rows, colWidths=[150, 90, 260])
-    t_dom.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (-1, 0), BG_LIGHT),
-        ('BOX', (0, 0), (-1, -1), 1, BORDER_COLOR),
-        ('INNERGRID', (0, 0), (-1, -1), 0.5, BORDER_COLOR),
-        ('TOPPADDING', (0, 0), (-1, -1), 4),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
-    ]))
-    story.append(t_dom)
-    story.append(Spacer(1, 8))
+    # Primary Domain Alignment section removed per request.
 
     # Top Recommended Target Roles
     story.append(Paragraph("Recommended Target Job Roles & Evidence Fit", section_heading))
-    roles = p5.get("top_recommended_roles") or career_data.get("recommended_target_roles") or []
+    # Prefer the deterministic 6-role list from career analysis (weighted formula
+    # per student); only fall back to AI-synthesised roles when absent.
+    roles = career_data.get("recommended_target_roles") or p5.get("top_recommended_roles") or []
     if not roles:
         # Branch-neutral fallback role based on department
         story.append(Paragraph(f"• <b>{fallback_role}</b> — <font color='#2563EB'><b>~80% Alignment</b></font>", body_style))
         story.append(Paragraph(f"  <i>Evidence:</i> Strong logical deduction and coding foundations for {student_dept or 'engineering'} disciplines.", body_style))
         story.append(Spacer(1, 3))
     else:
-        for r in roles[:4]:
+        for r in roles[:6]:
             if isinstance(r, dict):
                 r_title = r.get('role', r.get('title', 'Target Role'))
-                r_score = r.get('alignment_score', r.get('match_score', 0))
-                r_reason = r.get('reasoning', r.get('reason', r.get('outlook', 'Strong candidate alignment.')))
-                r_bridge = r.get('bridge_skills', [])
+                r_score = r.get('alignment_score', r.get('match_score', r.get('alignment_percentage', 0)))
+                r_summary = r.get('role_summary', r.get('reason', r.get('short_description', '')))
+                r_skills = r.get('key_skills', r.get('required_skills', r.get('hard_skills', [])))
             else:
                 r_title = str(r)
                 r_score = 0
-                r_reason = 'Candidate alignment.'
-                r_bridge = []
+                r_summary = ''
+                r_skills = []
 
-            score_str = f" — <font color='#2563EB'><b>{r_score:.1f}% Alignment</b></font>" if r_score > 0 else ""
-            bridge_str = f" | <i>Bridge Skills:</i> {', '.join(r_bridge[:3])}" if r_bridge else ""
+            score_str = f" — <font color='#2563EB'><b>{r_score:.1f}% Match</b></font>" if r_score > 0 else ""
             story.append(Paragraph(f"<b>• {r_title}</b>{score_str}", body_style))
-            story.append(Paragraph(f"  <i>Fit:</i> {r_reason}{bridge_str}", body_style))
-            story.append(Spacer(1, 3))
+            if r_summary:
+                story.append(Paragraph(f"  <b>Role:</b> {r_summary}", body_style))
+            if r_skills:
+                skills_str = ", ".join(str(s) for s in r_skills[:8])
+                story.append(Paragraph(f"  <b>Key Skills:</b> {skills_str}", body_style))
+            story.append(Spacer(1, 1))
 
-    story.append(Spacer(1, 6))
-    story.append(Paragraph("Five-Year Professional Growth Trajectory", section_heading))
-    traj = career_data.get("five_year_trajectory", {
-        "year_1_2": "Junior Software Engineer / Associate: Core feature implementation, code quality, testing mastery.",
-        "year_3_4": "Software Engineer II: Independent microservice design, mentoring junior peers, driving technical sprints.",
-        "year_5_plus": "Senior Engineer / Tech Lead: Architectural governance, cross-functional system scaling, tech strategy."
-    })
+    story.append(Spacer(1, 4))
+
+    story.append(Paragraph("<i>Scores shown reflect your best-fit within each track. Non-technical roles leverage your strengths; technical roles remain achievable with consistent practice and upskilling.</i>", body_muted))
+    story.append(Spacer(1, 8))
+
+    # Higher Ed and Govt in a 2-column table to save vertical space
+    he_govt_data = []
+
+    # Prep Higher Ed content
+    he_content = [Paragraph("<b>Higher Education Options</b>", card_title), Spacer(1, 4)]
+    he_opts = career_data.get("higher_education", [])
+    if he_opts:
+        for o in he_opts[:2]:
+            opt = o.get('option', o.get('title', 'Option'))
+            best_for = o.get('best_for', '')
+            core_prep = o.get('core_prep', '')
+            he_content.append(Paragraph(f"• <b>{opt}</b>", body_style))
+            if best_for: he_content.append(Paragraph(f"  {best_for}", body_muted))
+            if core_prep: he_content.append(Paragraph(f"  Prep: {core_prep}", body_muted))
+    else:
+        he_content.append(Paragraph("Professional Certifications / M.Tech", body_style))
+
+    # Prep Govt content
+    govt_content = [Paragraph("<b>Government Career Options</b>", card_title), Spacer(1, 4)]
+    govt_opts = career_data.get("govt_careers", [])
+    if govt_opts:
+        for g in govt_opts[:2]:
+            exam = g.get('exam', g.get('title', 'Exam'))
+            best_for = g.get('best_for', '')
+            focus = g.get('focus', '')
+            govt_content.append(Paragraph(f"• <b>{exam}</b>", body_style))
+            if best_for: govt_content.append(Paragraph(f"  {best_for}", body_muted))
+            if focus: govt_content.append(Paragraph(f"  Focus: {focus}", body_muted))
+    else:
+        govt_content.append(Paragraph("SSC CGL / State Engineering Services", body_style))
+
+    he_govt_table = Table([[he_content, govt_content]], colWidths=[250, 250])
+    he_govt_table.setStyle(TableStyle([
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 0),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+    ]))
+    story.append(he_govt_table)
+    story.append(Spacer(1, 8))
+
+    story.append(Paragraph("Five-Year Professional Trajectory", section_heading))
+    traj = career_data.get("five_year_trajectory", {})
     story.append(Paragraph(f"<b>Years 1–2 (Foundation):</b> {traj.get('year_1_2', 'Core engineering execution.')}", body_style))
-    story.append(Spacer(1, 3))
+    story.append(Spacer(1, 2))
     story.append(Paragraph(f"<b>Years 3–4 (Acceleration):</b> {traj.get('year_3_4', 'Subsystem ownership & peer leadership.')}", body_style))
-    story.append(Spacer(1, 3))
+    story.append(Spacer(1, 2))
     story.append(Paragraph(f"<b>Years 5+ (Leadership):</b> {traj.get('year_5_plus', 'System architecture & engineering strategy.')}", body_style))
 
     story.append(PageBreak())

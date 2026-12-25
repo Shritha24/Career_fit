@@ -168,7 +168,10 @@ async def generate_student_report(
     career_data = {
         "primary_career_domains": ca.primary_career_domains,
         "recommended_target_roles": ca.recommended_target_roles or [],
-        "five_year_trajectory": ca.five_year_trajectory or {}
+        "five_year_trajectory": ca.five_year_trajectory or {},
+        "higher_education": ca.higher_education or [],
+        "govt_careers": ca.govt_careers or [],
+        "score_band": ca.score_band or ""
     }
 
     # 4. Generate AI Report Synthesis
@@ -223,6 +226,9 @@ async def generate_student_report(
         "psychometric": psy_data,
         "skill_gaps": skill_gaps_data,
         "career_analysis": career_data,
+        "higher_education": career_data.get("higher_education", []),
+        "govt_careers": career_data.get("govt_careers", []),
+        "score_band": career_data.get("score_band", ""),
         "ai_synthesis": ai_synthesis
     }
     report.generated_at = datetime.now(timezone.utc)
@@ -590,7 +596,10 @@ def get_student_full_diagnostic(
         "primary_career_domains": ca.primary_career_domains if ca and ca.primary_career_domains else [],
         "recommended_target_roles": ca.recommended_target_roles if ca and ca.recommended_target_roles else [],
         "emerging_specializations": ca.emerging_specializations if ca and ca.emerging_specializations else [],
-        "five_year_trajectory": ca.five_year_trajectory if ca and ca.five_year_trajectory else {}
+        "five_year_trajectory": ca.five_year_trajectory if ca and ca.five_year_trajectory else {},
+        "higher_education": ca.higher_education if ca and ca.higher_education else [],
+        "govt_careers": ca.govt_careers if ca and ca.govt_careers else [],
+        "score_band": ca.score_band if ca else ""
     }
 
     # 4. Report status with batch scoping

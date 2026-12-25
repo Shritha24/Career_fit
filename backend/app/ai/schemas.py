@@ -257,6 +257,10 @@ class TargetRoleItem(BaseModel):
     match_score: float = 80.0
     outlook: str = "High"
     reason: str = ""
+    description: str = ""
+    hard_skills: List[str] = Field(default_factory=list)
+    soft_skills: List[str] = Field(default_factory=list)
+    fit_reason: str = ""
     critical_skills_required: List[str] = Field(default_factory=list)
 
     @model_validator(mode="before")
@@ -270,7 +274,11 @@ class TargetRoleItem(BaseModel):
                 "match_score": float(data.get("match_score") or data.get("score") or data.get("alignment_percentage") or 80.0),
                 "outlook": data.get("outlook") or data.get("alignment_level") or "High",
                 "reason": data.get("reason") or data.get("rationale") or "High analytical and technical alignment.",
-                "critical_skills_required": data.get("critical_skills_required") or data.get("required_skills") or []
+                "description": data.get("description") or "",
+                "hard_skills": data.get("hard_skills") or data.get("key_skills_hard") or [],
+                "soft_skills": data.get("soft_skills") or data.get("key_skills_soft") or [],
+                "fit_reason": data.get("fit_reason") or data.get("reason") or "",
+                "critical_skills_required": data.get("critical_skills_required") or data.get("required_skills") or data.get("key_skills") or []
             }
         return data
 
@@ -282,6 +290,9 @@ class CareerAnalysisOutput(BaseModel):
     recommended_target_roles: List[TargetRoleItem] = Field(default_factory=list)
     emerging_specializations: List[str] = Field(default_factory=list)
     five_year_trajectory: Dict[str, str] = Field(default_factory=dict)
+    higher_education: List[Dict[str, Any]] = Field(default_factory=list)
+    govt_careers: List[Dict[str, Any]] = Field(default_factory=list)
+    score_band: str = Field(default="")
     industry_readiness_score: float = 82.0
     track_type: Optional[str] = Field(
         default=None, description="Core / Adjacent / Elective classification"

@@ -3273,7 +3273,7 @@ async def run_batch_ai_analysis(
             
         ca.primary_career_domains = primary_domains
         ca.recommended_target_roles = [
-            {"title": tr["title"], "match_score": tr["alignment_percentage"], "outlook": tr["alignment_level"], "reason": tr["reason"]}
+            {"title": tr["title"], "match_score": tr["alignment_percentage"], "outlook": tr["alignment_level"], "reason": tr.get("reason", tr.get("role_summary", tr.get("description", ""))), "role_summary": tr.get("role_summary", tr.get("reason", tr.get("description", ""))), "key_skills": tr.get("key_skills", tr.get("hard_skills", []) + tr.get("soft_skills", []))}
             for tr in top_roles
         ]
         ca.emerging_specializations = [tr["domain"] for tr in top_roles[:3]]

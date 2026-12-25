@@ -5842,6 +5842,53 @@ DEFAULT_ROLES = []
 
 
 class CareerLibraryService:
+    _ALIAS_MAP = {
+        "IT": "CSE",
+        "INFORMATION TECHNOLOGY": "CSE",
+        "COMPUTER SCIENCE": "CSE",
+        "COMPUTER SCIENCE AND ENGINEERING": "CSE",
+        "INFORMATION SCIENCE AND ENGINEERING": "CSE",
+        "CYBER": "CYBERSECURITY",
+        "CYBER SECURITY": "CYBERSECURITY",
+        "AMDS": "AIML",
+        "AI & ML": "AIML",
+        "AI AND ML": "AIML",
+        "ARTIFICIAL INTELLIGENCE": "AIML",
+        "ARTIFICIAL INTELLIGENCE AND MACHINE LEARNING": "AIML",
+        "ARTIFICIAL INTELLIGENCE AND DATA SCIENCE": "AIML",
+        "ARTIFICIAL INTELLIGENCE & DATA SCIENCE": "AIML",
+        "ARTIFICIAL INTELLIGENCE & MACHINE LEARNING": "AIML",
+        "ARTIFICIAL INTELLIGENCE & ML": "AIML",
+        "COMPUTER SCIENCE & ENGINEERING": "CSE",
+        "COMPUTER SCIENCE AND ENGINEERING": "CSE",
+        "ELECTRONICS & COMMUNICATION ENGINEERING": "ECE",
+        "ELECTRONICS AND COMMUNICATION": "ECE",
+        "ELECTRICAL & ELECTRONICS ENGINEERING": "EEE",
+        "ELECTRICAL AND ELECTRONICS": "EEE",
+        "MECHANICAL ENGINEERING": "MECHANICAL",
+        "CIVIL ENGINEERING": "CIVIL",
+        "CHEMICAL ENGINEERING": "CHEMICAL",
+    }
+
+    @staticmethod
+    def _normalize_branch_key(branch: Optional[str]) -> str:
+        """Normalize a department/branch string into a canonical BRANCH_ROLES_MAP key."""
+        if not branch:
+            return ""
+        key = str(branch).strip().upper()
+        # Collapse "&" variants and whitespace so e.g. "AI & ML" matches "AI AND ML"
+        key = key.replace("&", "AND")
+        key = " ".join(key.split())
+        return key
+
+    @staticmethod
+    def get_branch_roles(branch: Optional[str] = None) -> Dict[str, Any]:
+        if not branch:
+            return {}
+        key = CareerLibraryService._normalize_branch_key(branch)
+        resolved = CareerLibraryService._ALIAS_MAP.get(key, key)
+        return BRANCH_ROLES_MAP.get(resolved, BRANCH_ROLES_MAP.get(key, {}))
+
     @staticmethod
     def seed_roles(db: Session) -> int:
         """Branch roles are inlined; no DB seeding required."""
