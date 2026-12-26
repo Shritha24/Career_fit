@@ -283,7 +283,7 @@ class AIJobService:
         stu_name = bs.name if bs else student.name
         stu_usn = bs.usn if bs else student.usn
         stu_code = bs.student_code if bs else student.student_code
-        stu_dept = bs.department if bs else student.department
+        stu_dept = student.department if student.department else (bs.department if bs else None)
         stu_sem = bs.semester if bs else student.semester
 
         psy = db.query(PsychometricResult).filter(

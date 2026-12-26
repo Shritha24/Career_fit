@@ -166,7 +166,7 @@ def update_student(
         st.semester = payload.semester
     if payload.section is not None:
         st.section = payload.section.strip()
-        
+
     stu_user = db.query(User).filter(User.student_id == st.id).first()
     if stu_user:
         if payload.name is not None:

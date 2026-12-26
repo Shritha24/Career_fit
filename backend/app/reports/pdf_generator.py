@@ -136,11 +136,11 @@ def generate_student_pdf_report(
         'SectionHeading',
         parent=styles['Heading2'],
         fontName='Helvetica-Bold',
-        fontSize=13,
-        leading=16,
+        fontSize=11,
+        leading=13,
         textColor=PRIMARY_COLOR,
-        spaceBefore=10,
-        spaceAfter=6
+        spaceBefore=8,
+        spaceAfter=4
     )
     body_style = ParagraphStyle(
         'DocBody',
@@ -357,8 +357,8 @@ def generate_student_pdf_report(
     story.append(t_indices)
     story.append(Spacer(1, 6))
     story.append(Paragraph(
-        "<i>All three indices are on a 200-800 scale for quick filtering/comparison. Band quotas and ceilings remain governed by the separate assessment band rule. "
-        "Use Tech Fit Score for filtering technical roles and Non-Tech Fit Score for non-technical roles.</i>",
+        "<i>Indices on 200-800 scale. Tech Fit (55% Tech, 25% Apt, 10% Psy, 10% Verb), Non-Tech Fit (35% Psy, 30% Verb, 25% Apt, 10% Tech), Career Fit (55:45 Composite). "
+        "Use Tech Fit for technical roles and Non-Tech Fit for non-technical roles.</i>",
         body_muted
     ))
     story.append(Spacer(1, 14))
@@ -383,7 +383,6 @@ def generate_student_pdf_report(
     diagnostic_note = p1.get("genesis_diagnostic_note") or p1.get("dean_note") or "The candidate demonstrates strong foundational discipline across evaluated areas. Structured execution of the recommended development roadmap will reinforce placement readiness and career growth."
     story.append(Paragraph(diagnostic_note, body_style))
     story.append(Spacer(1, 15))
-    story.append(Paragraph("<i>This document is certified by the Genesis Career Intelligence Platform Evaluation Engine.</i>", body_muted))
 
     story.append(PageBreak())
 
@@ -424,6 +423,23 @@ def generate_student_pdf_report(
         ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
     ]))
     story.append(t_sec)
+
+    # Proficiency Tier Note
+    tier_note = (
+        "<b>Proficiency Tier Reference:</b> "
+        "• <b>Exemplary (85–100%):</b> Advanced mastery. "
+        "• <b>Proficient (70–84%):</b> Strong understanding. "
+        "• <b>Developing (50–69%):</b> Foundational knowledge; targeted growth needed. "
+        "• <b>Critical (< 50%):</b> Significant gaps; immediate remedial attention recommended."
+    )
+    story.append(Paragraph(tier_note, ParagraphStyle(
+        'TierNote',
+        parent=body_style,
+        fontSize=8,
+        leading=11,
+        textColor=ACCENT_DARK,
+        spaceBefore=6
+    )))
     story.append(Spacer(1, 14))
 
     # Analytical Commentary
@@ -648,10 +664,14 @@ def generate_student_pdf_report(
 
             score_str = f" — <font color='#2563EB'><b>{r_score:.1f}% Match</b></font>" if r_score > 0 else ""
             story.append(Paragraph(f"<b>• {r_title}</b>{score_str}", body_style))
+            # Truncate role summary to 1 line
             if r_summary:
-                story.append(Paragraph(f"  <b>Role:</b> {r_summary}", body_style))
+                words = r_summary.split()
+                summary_short = " ".join(words[:15])
+                story.append(Paragraph(f"  <b>Role:</b> {summary_short}", body_style))
+            # Truncate skills to 1 line
             if r_skills:
-                skills_str = ", ".join(str(s) for s in r_skills[:8])
+                skills_str = ", ".join(str(s) for s in r_skills[:5])
                 story.append(Paragraph(f"  <b>Key Skills:</b> {skills_str}", body_style))
             story.append(Spacer(1, 1))
 
@@ -702,11 +722,36 @@ def generate_student_pdf_report(
 
     story.append(Paragraph("Five-Year Professional Trajectory", section_heading))
     traj = career_data.get("five_year_trajectory", {})
-    story.append(Paragraph(f"<b>Years 1–2 (Foundation):</b> {traj.get('year_1_2', 'Core engineering execution.')}", body_style))
-    story.append(Spacer(1, 2))
-    story.append(Paragraph(f"<b>Years 3–4 (Acceleration):</b> {traj.get('year_3_4', 'Subsystem ownership & peer leadership.')}", body_style))
-    story.append(Spacer(1, 2))
-    story.append(Paragraph(f"<b>Years 5+ (Leadership):</b> {traj.get('year_5_plus', 'System architecture & engineering strategy.')}", body_style))
+
+    # Helper to truncate text to ~15 words for single-page fit
+    def _shorten(text, limit=15):
+        if not text: return ""
+        words = str(text).split()
+        if len(words) <= limit: return text
+        # Trim trailing conjunctions/prepositions for clean cut
+        cutoff = limit
+        while cutoff > 1 and words[cutoff-1].lower().rstrip('.,;:') in {"and", "or", "but", "the", "a", "an", "of", "in", "to", "for", "with", "on", "at", "by", "from"}:
+            cutoff -= 1
+        return " ".join(words[:cutoff])
+
+    traj_data = [
+        [
+            Paragraph(f"<b>Years 1–2</b><br/>{_shorten(traj.get('year_1_2', 'Core engineering execution.'))}", body_muted),
+            Paragraph(f"<b>Years 3–4</b><br/>{_shorten(traj.get('year_3_4', 'Subsystem ownership & peer leadership.'))}", body_muted),
+            Paragraph(f"<b>Years 5+</b><br/>{_shorten(traj.get('year_5_plus', 'System architecture & engineering strategy.'))}", body_muted),
+        ]
+    ]
+    t_traj = Table(traj_data, colWidths=[166, 166, 168])
+    t_traj.setStyle(TableStyle([
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('BOX', (0, 0), (-1, -1), 0.5, BORDER_COLOR),
+        ('INNERGRID', (0, 0), (-1, -1), 0.5, BORDER_COLOR),
+        ('LEFTPADDING', (0, 0), (-1, -1), 4),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+        ('TOPPADDING', (0, 0), (-1, -1), 4),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+    ]))
+    story.append(t_traj)
 
     story.append(PageBreak())
 
