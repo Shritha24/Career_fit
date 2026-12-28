@@ -355,10 +355,10 @@ export const StudentsPage: React.FC = () => {
           <button
             onClick={handleExportXlsx}
             disabled={exportingXlsx || students.length === 0}
-            className="px-3.5 py-2 bg-navy-950 hover:bg-navy-900 text-white font-bold text-xs rounded-xl shadow-xs inline-flex items-center gap-1.5 transition-all disabled:opacity-50"
+            className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold text-xs rounded-xl shadow-xs inline-flex items-center gap-1.5 transition-all disabled:opacity-50"
             title="Export filtered records as Excel (.xlsx)"
           >
-            {exportingXlsx ? <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" /> : <FileSpreadsheet className="w-3.5 h-3.5 text-amber-400" />}
+            {exportingXlsx ? <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600" /> : <FileText className="w-3.5 h-3.5 text-slate-600" />}
             <span>Export Excel</span>
           </button>
         </div>

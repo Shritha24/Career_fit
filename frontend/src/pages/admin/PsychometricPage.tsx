@@ -392,8 +392,8 @@ export const PsychometricPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center space-x-2 text-xs font-bold px-3.5 py-2 rounded-xl bg-navy-950 text-white border border-slate-800 shadow-sm shrink-0">
-          <Brain className="w-4 h-4 mr-1 text-amber-400" />
+        <div className="flex items-center space-x-2 text-xs font-bold px-3.5 py-2 rounded-xl bg-amber-100 text-amber-900 border border-amber-200 shadow-sm shrink-0">
+          <Brain className="w-4 h-4 mr-1 text-amber-600" />
           13 Canonical Traits • 15 Columns
         </div>
       </div>

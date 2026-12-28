@@ -1848,6 +1848,12 @@ export const BatchWorkspacePage: React.FC = () => {
                     <p className="text-emerald-700">Validated for evaluation</p>
                   </div>
                 )}
+                <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs space-y-1 mt-2">
+                  <p className="font-semibold text-amber-900">Before uploading the Exam Answer Key</p>
+                  <p className="text-amber-800">
+                    Download the above template first so the generated Fingerprints align with your uploaded Question Paper.
+                  </p>
+                </div>
               </div>
 
              <div className="space-y-2">
