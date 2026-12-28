@@ -1074,16 +1074,16 @@ export const BatchWorkspacePage: React.FC = () => {
 
       {/* Dynamic Next Immediate Step Card */}
       {workflow?.next_action && (
-        <div className="bg-gradient-to-r from-navy-950 via-navy-900 to-indigo-950 text-white p-6 rounded-2xl shadow-md border border-navy-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-400/30">
-              <Sparkles className="w-3 h-3 text-amber-300" />
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300">
+              <Sparkles className="w-3 h-3 text-amber-700" />
               Next Immediate Step
             </div>
-            <h3 className="text-xl font-bold text-white">
+            <h3 className="text-xl font-bold text-slate-950">
               {workflow.next_action_title || 'Continue Assessment Workflow'}
             </h3>
-            <p className="text-sm text-slate-300 max-w-2xl">
+            <p className="text-sm text-slate-600 max-w-2xl">
               {workflow.next_action_desc || 'Advance the batch data processing pipeline according to verified requirements.'}
             </p>
           </div>
