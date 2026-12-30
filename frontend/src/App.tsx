@@ -12,6 +12,7 @@ import { TPOLogin } from './pages/public/TPOLogin';
 import { StudentLogin } from './pages/public/StudentLogin';
 import { ChangePasswordPage } from './pages/public/ChangePasswordPage';
 
+
 // Admin Pages
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { CollegesPage } from './pages/admin/CollegesPage';
@@ -24,6 +25,7 @@ import { ReportsReviewPage } from './pages/admin/ReportsReviewPage';
 import { AISettingsPage } from './pages/admin/AISettingsPage';
 import { TemplatesPage } from './pages/admin/TemplatesPage';
 import { AuditLogsPage } from './pages/admin/AuditLogsPage';
+import { ProfilePage } from './pages/admin/profile/ProfilePage';
 
 // TPO Pages
 import { TPODashboard } from './pages/tpo/TPODashboard';
@@ -71,6 +73,7 @@ export function App() {
               <Route path="/admin/ai-settings" element={<DashboardLayout><AISettingsPage /></DashboardLayout>} />
               <Route path="/admin/templates" element={<DashboardLayout><TemplatesPage /></DashboardLayout>} />
               <Route path="/admin/audit-logs" element={<DashboardLayout><AuditLogsPage /></DashboardLayout>} />
+              <Route path="/admin/profile" element={<DashboardLayout><ProfilePage /></DashboardLayout>} />
             </Route>
 
             {/* TPO Protected Routes */}

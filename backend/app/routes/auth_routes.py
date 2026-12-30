@@ -3,15 +3,20 @@ from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 from backend.app.config.database import get_db
 from backend.app.models.models import User, UserRole, College, Student
-from backend.app.schemas.schemas import LoginRequest, PasswordChangeRequest, APIResponse
+from backend.app.schemas.schemas import (
+    LoginRequest,
+    PasswordChangeRequest,
+    APIResponse,
+)
 from backend.app.auth.security import (
-    verify_password, hash_password, create_access_token, get_current_user, validate_password_strength
+    verify_password, hash_password, create_access_token,
+    get_current_user, validate_password_strength
 )
 from backend.app.services.audit_service import AuditService
+from backend.app.services.student_credential_service import StudentCredentialService
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
-from backend.app.services.student_credential_service import StudentCredentialService
 
 @router.post("/login", response_model=APIResponse)
 def login(login_req: LoginRequest, request: Request, db: Session = Depends(get_db)):

@@ -18,7 +18,8 @@ import {
   FileSearch,
   School,
   ChevronRight,
-  FileSpreadsheet
+  FileSpreadsheet,
+  UserCircle
 } from 'lucide-react';
 
 interface DashboardLayoutProps {
@@ -122,7 +123,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
         </div>
 
         {/* User Card */}
-        <div className="p-3.5 mx-3 my-3 bg-slate-900/90 rounded-xl border border-slate-800 text-slate-200">
+        <Link to="/admin/profile" className="block p-3.5 mx-3 my-3 bg-slate-900/90 rounded-xl border border-slate-800 text-slate-200 hover:bg-slate-800 transition-colors">
           <div className="flex items-center justify-between mb-1">
             <span className="text-[11px] text-slate-400 font-medium">Active Account</span>
             {getRoleBadge()}
@@ -137,7 +138,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
           {user?.student_code && (
             <p className="text-[11px] text-amber-400 font-mono mt-0.5">ID: {user.student_code}</p>
           )}
-        </div>
+        </Link>
 
         {/* Nav Links */}
         <nav className="flex-1 px-3 py-2 space-y-1 overflow-y-auto">

@@ -39,6 +39,45 @@ class TPOUpdateRequest(BaseModel):
     tpo_phone: Optional[str] = None
     tpo_username: Optional[str] = None
 
+class AdminCreateRequest(BaseModel):
+    """Invite payload for creating a platform administrator.
+
+    The initial password is NOT supplied by the inviter. The system generates a
+    compliant temporary password, returns it once in the response, and forces a
+    mandatory change on the new admin's first login.
+    """
+    username: str = Field(..., min_length=3, max_length=100)
+    email: EmailStr
+    full_name: str = Field(..., min_length=2, max_length=150)
+    phone: Optional[str] = None
+
+class AdminUpdateRequest(BaseModel):
+    """Self-service profile edit for a platform administrator.
+
+    Only non-sensitive, self-owned fields may be updated. Password changes go
+    through PasswordChangeRequest / POST /auth/change-password so the current
+    credential must be verified. The username and role are immutable.
+    """
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=150)
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = Field(default=None, max_length=50)
+
+
+class AdminProfileResponse(BaseModel):
+    """Admin view model — intentionally excludes any password material."""
+    id: int
+    username: str
+    email: EmailStr
+    full_name: Optional[str] = None
+    phone: Optional[str] = None
+    role: str = "admin"
+    is_active: bool = True
+    must_change_password: bool = False
+    password_changed_at: Optional[datetime] = None
+    last_login_at: Optional[datetime] = None
+    created_at: datetime
+
+
 class StudentUpdateRequest(BaseModel):
     name: Optional[str] = None
     email: Optional[EmailStr] = None

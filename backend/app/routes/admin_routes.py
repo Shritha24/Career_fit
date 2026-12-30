@@ -9,10 +9,15 @@ from datetime import datetime, timezone
 from backend.app.models.models import (
     User, UserRole, College, Student, Assessment, Report, ReportStatus, AuditLog, AIExecution, AIExecutionStatus
 )
-from backend.app.schemas.schemas import APIResponse, AISettingsOut
-from backend.app.auth.security import require_admin, get_current_user
+from backend.app.schemas.schemas import (
+    APIResponse, AISettingsOut, AdminCreateRequest, AdminUpdateRequest, AdminProfileResponse
+)
+from backend.app.auth.security import (
+    require_admin, get_current_user, hash_password, generate_temporary_password
+)
 from backend.app.ai.ai_service import ai_service
 from backend.app.services.audit_service import AuditService
+from datetime import datetime, timezone
 
 router = APIRouter(prefix="/admin", tags=["Admin Operations"])
 
@@ -189,10 +194,10 @@ def get_audit_logs(
     query = db.query(AuditLog)
     if action:
         query = query.filter(AuditLog.action == action)
-    
+
     total = query.count()
     logs = query.order_by(AuditLog.timestamp.desc()).offset(offset).limit(limit).all()
-    
+
     data = [
         {
             "id": log.id,
@@ -208,6 +213,295 @@ def get_audit_logs(
         for log in logs
     ]
     return APIResponse(success=True, data={"total": total, "logs": data, "items": data})
+
+@router.get("/users", response_model=APIResponse)
+def list_admins(
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin)
+):
+    admins = db.query(User).filter(User.role == UserRole.ADMIN).all()
+    data = [
+        {
+            "id": u.id,
+            "username": u.username,
+            "email": u.email,
+            "full_name": u.full_name,
+            "phone": u.phone,
+            "is_active": u.is_active,
+            "must_change_password": u.must_change_password,
+            "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None
+        }
+        for u in admins
+    ]
+    return APIResponse(success=True, data=data)
+
+@router.post("/users", response_model=APIResponse)
+def create_admin(
+    req: AdminCreateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin)
+):
+    """Invite a new platform administrator.
+
+    The inviter supplies only non-sensitive profile details (name, username,
+    phone, email). The system generates the initial password, returns it exactly
+    once in this response, and forces a password change on the new admin's first
+    login.
+    """
+    existing = db.query(User).filter((User.username == req.username.lower()) | (User.email == req.email.lower())).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Username or email already exists.")
+
+    temp_password = generate_temporary_password()
+    new_admin = User(
+        username=req.username.lower(),
+        email=req.email.lower(),
+        full_name=req.full_name,
+        phone=req.phone,
+        hashed_password=hash_password(temp_password),
+        role=UserRole.ADMIN,
+        must_change_password=True,
+        is_active=True
+    )
+    db.add(new_admin)
+    db.commit()
+
+    AuditService.log(
+        db=db,
+        action="ADMIN_CREATED",
+        user=admin,
+        resource="User",
+        resource_id=str(new_admin.id),
+        details={"username": req.username, "email": req.email},
+        ip_address=request.client.host if request.client else None
+    )
+
+    return APIResponse(
+        success=True,
+        message="Admin account created. Share the temporary password with the new admin; they must change it on first login.",
+        data={
+            "user": AdminProfileResponse.model_validate({
+                "id": new_admin.id,
+                "username": new_admin.username,
+                "email": new_admin.email,
+                "full_name": new_admin.full_name,
+                "phone": new_admin.phone,
+                "role": new_admin.role.value if hasattr(new_admin.role, "value") else str(new_admin.role),
+                "is_active": new_admin.is_active,
+                "must_change_password": new_admin.must_change_password,
+                "password_changed_at": new_admin.password_changed_at.isoformat() if new_admin.password_changed_at else None,
+                "last_login_at": new_admin.last_login_at.isoformat() if new_admin.last_login_at else None,
+                "created_at": new_admin.created_at.isoformat() if new_admin.created_at else None,
+            }),
+            "temporary_password": temp_password,
+        }
+    )
+
+@router.get("/me", response_model=APIResponse)
+def get_my_admin_profile(
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin)
+):
+    """Current administrator's own profile. Never includes password material."""
+    return APIResponse(success=True, data=AdminProfileResponse.model_validate({
+        "id": admin.id,
+        "username": admin.username,
+        "email": admin.email,
+        "full_name": admin.full_name,
+        "phone": admin.phone,
+        "role": admin.role.value if hasattr(admin.role, "value") else str(admin.role),
+        "is_active": admin.is_active,
+        "must_change_password": admin.must_change_password,
+        "password_changed_at": admin.password_changed_at.isoformat() if admin.password_changed_at else None,
+        "last_login_at": admin.last_login_at.isoformat() if admin.last_login_at else None,
+        "created_at": admin.created_at.isoformat() if admin.created_at else None,
+    }))
+
+@router.put("/me", response_model=APIResponse)
+def update_my_admin_profile(
+    req: AdminUpdateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin)
+):
+    """Update the caller's own profile details (name, email, phone).
+
+    The username and role are immutable, and the password is only changeable via
+    POST /auth/change-password (which verifies the current password). No password
+    material is ever included in this response.
+    """
+    updates = req.model_dump(exclude_unset=True, exclude_none=True)
+    if not updates:
+        raise HTTPException(status_code=400, detail="No fields to update.")
+
+    if "email" in updates:
+        email = updates["email"].lower()
+        clash = db.query(User).filter(
+            User.email == email, User.id != admin.id
+        ).first()
+        if clash:
+            raise HTTPException(status_code=400, detail="Email already in use.")
+
+    if "full_name" in updates and updates["full_name"]:
+        admin.full_name = updates["full_name"]
+    if "email" in updates:
+        admin.email = updates["email"].lower()
+    if "phone" in updates:
+        admin.phone = updates["phone"]
+
+    db.commit()
+    db.refresh(admin)
+
+    AuditService.log(
+        db=db,
+        action="ADMIN_PROFILE_UPDATED",
+        user=admin,
+        resource="User",
+        resource_id=str(admin.id),
+        details={"fields": list(updates.keys())},
+        ip_address=request.client.host if request.client else None
+    )
+
+    return APIResponse(success=True, message="Profile updated successfully.", data=AdminProfileResponse.model_validate({
+        "id": admin.id,
+        "username": admin.username,
+        "email": admin.email,
+        "full_name": admin.full_name,
+        "phone": admin.phone,
+        "role": admin.role.value if hasattr(admin.role, "value") else str(admin.role),
+        "is_active": admin.is_active,
+        "must_change_password": admin.must_change_password,
+        "password_changed_at": admin.password_changed_at.isoformat() if admin.password_changed_at else None,
+        "last_login_at": admin.last_login_at.isoformat() if admin.last_login_at else None,
+        "created_at": admin.created_at.isoformat() if admin.created_at else None,
+    }))
+
+@router.get("/users/{user_id}", response_model=APIResponse)
+def get_admin_details(
+    user_id: int,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin)
+):
+    """Read a single administrator's non-sensitive details.
+
+    Deliberately exposes no password material — passwords are never retrievable
+    through any API surface; the credential is verified or reset only by the owner.
+    """
+    target = db.query(User).filter(User.id == user_id, User.role == UserRole.ADMIN).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="Admin user not found.")
+
+    return APIResponse(success=True, data=AdminProfileResponse.model_validate({
+        "id": target.id,
+        "username": target.username,
+        "email": target.email,
+        "full_name": target.full_name,
+        "phone": target.phone,
+        "role": target.role.value if hasattr(target.role, "value") else str(target.role),
+        "is_active": target.is_active,
+        "must_change_password": target.must_change_password,
+        "password_changed_at": target.password_changed_at.isoformat() if target.password_changed_at else None,
+        "last_login_at": target.last_login_at.isoformat() if target.last_login_at else None,
+        "created_at": target.created_at.isoformat() if target.created_at else None,
+    }))
+
+@router.delete("/users/{user_id}", response_model=APIResponse)
+def delete_admin(
+    user_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin)
+):
+    """Delete another administrator. Self-deletion and last-admin deletion are blocked."""
+    if user_id == admin.id:
+        raise HTTPException(status_code=400, detail="You cannot delete your own account.")
+
+    target = db.query(User).filter(User.id == user_id, User.role == UserRole.ADMIN).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="Admin user not found.")
+
+    remaining = db.query(User).filter(
+        User.role == UserRole.ADMIN, User.id != admin.id
+    ).count()
+    if remaining <= 1:
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot delete the last remaining platform administrator."
+        )
+
+    target_id, target_username = target.id, target.username
+    db.delete(target)
+    db.commit()
+
+    AuditService.log(
+        db=db,
+        action="ADMIN_DELETED",
+        user=admin,
+        resource="User",
+        resource_id=str(target_id),
+        details={"username": target_username},
+        ip_address=request.client.host if request.client else None
+    )
+
+    return APIResponse(success=True, message="Admin account deleted successfully.")
+
+@router.post("/users/{user_id}/reset-password", response_model=APIResponse)
+def reset_own_admin_password(
+    user_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin)
+):
+    """Reset the *caller's own* administrator password.
+
+    Admins may never reset or view another administrator's credentials. Any
+    reset must be initiated by the account owner through
+    POST /auth/change-password, which verifies the current password and never
+    issues a temporary password to a third party.
+    """
+    if user_id != admin.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You may only reset your own password. "
+                   "Administrators cannot view or reset other administrators' passwords."
+        )
+
+    raise HTTPException(
+        status_code=405,
+        detail="Use POST /auth/change-password to change your own password; "
+               "it requires your current password and never issues a temporary password."
+        )
+
+@router.post("/users/{user_id}/toggle-status", response_model=APIResponse)
+def toggle_admin_status(
+    user_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin)
+):
+    target = db.query(User).filter(User.id == user_id, User.role == UserRole.ADMIN).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="Admin user not found.")
+
+    # Prevent deactivating self
+    if target.id == admin.id:
+        raise HTTPException(status_code=400, detail="You cannot deactivate your own account.")
+
+    target.is_active = not target.is_active
+    db.commit()
+
+    AuditService.log(
+        db=db,
+        action="ADMIN_STATUS_TOGGLED",
+        user=admin,
+        resource="User",
+        resource_id=str(target.id),
+        details={"is_active": target.is_active},
+        ip_address=request.client.host if request.client else None
+    )
+
+    return APIResponse(success=True, message="Status updated.")
 
 @router.get("/templates", response_model=APIResponse)
 def list_available_templates(
